@@ -240,6 +240,9 @@ function saveRefreshCfg() {
   refreshSec = Number(el('mRefresh').value) || 0;
   lastRenderMs = 0;
   localStorage.setItem('bms_refresh_sec', String(refreshSec));
+  const rLabel = refreshSec <= 0 ? '实时' : `每 ${refreshSec} 秒`;
+  const t = el('cfgTip');
+  if (t) { t.textContent = `已切换为：${rLabel}`; setTimeout(() => { t.textContent = ''; }, 2000); }
 }
 
 function switchTab(key, title, node) {
@@ -311,7 +314,7 @@ window.onMqttMessage = function(topic, payload) {
     if (p && typeof p === 'object') {
       const now = Date.now();
       lastRxMs = now;
-      if (refreshSec <= 0 || lastRenderMs === 0 || (now - lastRenderMs) >= refreshSec * 1000) {
+      if (refreshSec <= 0 || lastRenderMs === 0 || (now - lastRenderMs) >= (refreshSec * 1000 - 150)) {
         lastRenderMs = now;
         renderData(p);
       }
@@ -337,7 +340,6 @@ function sendCtrl(k) {
     bl: targetOn ? 'bal_on' : 'bal_off',
   };
   const actText = targetOn ? '打开' : '关闭';
-  if (!confirm(`⚠️ 确认要【${actText}】保护板的【${names[k]}】吗？\n\n请确保当前处于安全状态！`)) return;
   if (window.AndroidMqtt) {
     const ok = window.AndroidMqtt.publishCtrl(cmdMap[k]);
     el('ctrlMsg').textContent = ok
@@ -459,7 +461,8 @@ function renderData(p) {
   if (el('tEsp')) el('tEsp').textContent = fmtT(p.et);
   el('tMos').style.color = (p.tm !== undefined && Number(p.tm) >= 60) ? '#ef4444' : '#0b88f5';
   el('fTemp').textContent = `MOS: ${tm} | 均衡: ${tb}`;
-  el('fAge').textContent = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  const rLabel = refreshSec <= 0 ? '实时' : `${refreshSec}s`;
+  el('fAge').textContent = `${new Date().toLocaleTimeString('zh-CN', { hour12: false })} (${rLabel})`;
 
   renderMetrics(p);
   historyPts.push({ v: p.v || 0, i: p.i || 0 });
