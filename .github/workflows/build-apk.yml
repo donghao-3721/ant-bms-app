@@ -24,12 +24,29 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon
+      - name: Decode persistent keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$GITHUB_WORKSPACE/ant-bms.p12"
+            echo "KEYSTORE_FILE=$GITHUB_WORKSPACE/ant-bms.p12" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build Signed APK (Auto Version)
+        env:
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          VC=${{ github.run_number }}
+          VN="1.0.${{ github.run_number }}"
+          echo "Building versionName=$VN (versionCode=$VC)"
+          gradle assembleRelease -PVERSION_CODE=$VC -PVERSION_NAME=$VN --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release/ANT-BMS-v${VN}.apk"
 
       - name: Upload ANT-BMS APK
         uses: actions/upload-artifact@v4
         with:
           name: ANT-BMS-Monitor-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/release/ANT-BMS-v*.apk
           retention-days: 30

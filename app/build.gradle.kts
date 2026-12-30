@@ -3,6 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val appVersionCode = (project.findProperty("VERSION_CODE") as String?)?.toIntOrNull() ?: 1
+val appVersionName = (project.findProperty("VERSION_NAME") as String?) ?: "1.0.0"
+
 android {
     namespace = "com.antbms.monitor"
     compileSdk = 34
@@ -11,13 +14,36 @@ android {
         applicationId = "com.antbms.monitor"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
+    }
+
+    signingConfigs {
+        val ksPath = System.getenv("KEYSTORE_FILE")
+        val ksPass = System.getenv("KEYSTORE_PASS")
+        val ksAlias = System.getenv("KEY_ALIAS") ?: "antbms"
+        if (!ksPath.isNullOrBlank() && !ksPass.isNullOrBlank()) {
+            create("persistent") {
+                storeFile = file(ksPath)
+                storePassword = ksPass
+                keyAlias = ksAlias
+                keyPassword = ksPass
+                storeType = "PKCS12"
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfigs.findByName("persistent")?.let {
+                signingConfig = it
+            }
+        }
+        debug {
+            signingConfigs.findByName("persistent")?.let {
+                signingConfig = it
+            }
         }
     }
 
