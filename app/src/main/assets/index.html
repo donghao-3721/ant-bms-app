@@ -260,9 +260,16 @@ window.onMqttStatus = function(connected, msg) {
   const s = el('mqttStat');
   s.textContent = '状态：' + msg;
   s.className = 'mqtt-stat ' + (connected ? 'ok' : 'err');
-  if (!connected && Date.now() - lastRxMs > 15000) {
+  if (connected) {
+    if (Date.now() - lastRxMs > 20000) {
+      el('onlineBadge').textContent = '等待数据';
+      el('onlineBadge').className = 'badge-online';
+      el('onlineBadge').style.color = '#0369a1';
+    }
+  } else if (Date.now() - lastRxMs > 15000) {
     el('onlineBadge').textContent = 'MQTT 离线';
     el('onlineBadge').className = 'badge-offline';
+    el('onlineBadge').style.color = '';
   }
 };
 
@@ -367,6 +374,7 @@ function renderHistoryChart() {
 function renderData(p) {
   el('onlineBadge').textContent = '实时在线';
   el('onlineBadge').className = 'badge-online';
+  el('onlineBadge').style.color = '';
   el('dCount').textContent = '1';
   el('dName').textContent = p.name || '--';
   el('dUp').textContent = p.up !== undefined ? fmtDur(p.up) : '--';
