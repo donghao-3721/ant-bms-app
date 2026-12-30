@@ -12,9 +12,17 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+data class AlertConfig(
+    val lowEnabled: Boolean = true,
+    val lowSoc: Int = 20,
+    val highEnabled: Boolean = true,
+    val highSoc: Int = 90
+)
+
 object BmsAlertHelper {
-    private const val CHANNEL_ID = "ant_bms_low_bat"
-    private const val NOTIF_ID = 1001
+    private const val CHANNEL_ID = "ant_bms_alert_v2"
+    private const val NOTIF_LOW_ID = 1001
+    private const val NOTIF_HIGH_ID = 1002
     private const val PREF_ALERT = "ant_bms_alert"
 
     fun loadMqttConfig(context: Context): MqttConfig {
@@ -29,6 +37,36 @@ object BmsAlertHelper {
             ctrlTopic = prefs.getString("ctrlTopic", "bmsctrl") ?: "bmsctrl",
             useTls = prefs.getBoolean("useTls", false)
         )
+    }
+
+    fun loadAlertConfig(context: Context): AlertConfig {
+        val sp = context.getSharedPreferences(PREF_ALERT, Context.MODE_PRIVATE)
+        return AlertConfig(
+            lowEnabled = sp.getBoolean("low_en", true),
+            lowSoc = sp.getInt("low_soc", 20),
+            highEnabled = sp.getBoolean("high_en", true),
+            highSoc = sp.getInt("high_soc", 90)
+        )
+    }
+
+    fun saveAlertConfig(context: Context, jsonStr: String): Boolean {
+        return try {
+            val o = JSONObject(jsonStr)
+            val lowSoc = o.optInt("lowSoc", 20).coerceIn(1, 99)
+            val highSoc = o.optInt("highSoc", 90).coerceIn(2, 100)
+            context.getSharedPreferences(PREF_ALERT, Context.MODE_PRIVATE).edit()
+                .putBoolean("low_en", o.optBoolean("lowEnabled", true))
+                .putInt("low_soc", lowSoc)
+                .putBoolean("high_en", o.optBoolean("highEnabled", true))
+                .putInt("high_soc", highSoc)
+                // 保存新阈值时重置冷却，方便立即测试
+                .putLong("last_low_ms", 0L)
+                .putLong("last_high_ms", 0L)
+                .apply()
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun handleTelemetry(context: Context, payload: String) {
@@ -55,34 +93,56 @@ object BmsAlertHelper {
                 String.format(Locale.US, "MOS:%.1f°C  更新:%s", tm, tStr)
             )
 
-            checkLowBatteryAlert(context.applicationContext, socInt, v)
+            checkBatteryAlerts(context.applicationContext, socInt, v, i)
         } catch (_: Exception) {}
     }
 
-    private fun checkLowBatteryAlert(context: Context, soc: Int, voltage: Double) {
+    private fun checkBatteryAlerts(context: Context, soc: Int, voltage: Double, current: Double) {
+        val cfg = loadAlertConfig(context)
         val sp = context.getSharedPreferences(PREF_ALERT, Context.MODE_PRIVATE)
-        val lastAlertMs = sp.getLong("last_low_ms", 0L)
         val now = System.currentTimeMillis()
-        if (soc > 22) {
-            if (lastAlertMs != 0L) sp.edit().putLong("last_low_ms", 0L).apply()
-            return
+        val cooldown = 30L * 60L * 1000L
+
+        // 放电/静置低电量提醒
+        if (cfg.lowEnabled) {
+            val lastLow = sp.getLong("last_low_ms", 0L)
+            if (soc > cfg.lowSoc + 2) {
+                if (lastLow != 0L) sp.edit().putLong("last_low_ms", 0L).apply()
+            } else if (soc <= cfg.lowSoc && current >= -0.1 && (now - lastLow) > cooldown) {
+                sp.edit().putLong("last_low_ms", now).apply()
+                showNotification(
+                    context, NOTIF_LOW_ID,
+                    "ANT BMS 低电量提醒：${soc}%",
+                    String.format(Locale.US, "当前总电压 %.2fV，已低于设定值 %d%%，请及时充电！", voltage, cfg.lowSoc)
+                )
+            }
         }
-        // SOC <= 20% 时弹出通知提示（30 分钟内不重复骚扰）
-        if (soc <= 20 && (now - lastAlertMs) > 30L * 60L * 1000L) {
-            sp.edit().putLong("last_low_ms", now).apply()
-            showLowBatteryNotification(context, soc, voltage)
+
+        // 充电高电量提醒
+        if (cfg.highEnabled) {
+            val lastHigh = sp.getLong("last_high_ms", 0L)
+            if (soc < cfg.highSoc - 2) {
+                if (lastHigh != 0L) sp.edit().putLong("last_high_ms", 0L).apply()
+            } else if (soc >= cfg.highSoc && current < -0.1 && (now - lastHigh) > cooldown) {
+                sp.edit().putLong("last_high_ms", now).apply()
+                showNotification(
+                    context, NOTIF_HIGH_ID,
+                    "ANT BMS 充电提醒：${soc}%",
+                    String.format(Locale.US, "当前总电压 %.2fV，充电电量已达设定值 %d%%！", voltage, cfg.highSoc)
+                )
+            }
         }
     }
 
-    private fun showLowBatteryNotification(context: Context, soc: Int, voltage: Double) {
+    private fun showNotification(context: Context, id: Int, title: String, content: String) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val ch = NotificationChannel(
                 CHANNEL_ID,
-                "低电量告警",
+                "电量告警通知",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "电池 SOC 低于 20% 时弹出告警提醒"
+                description = "充/放电电量达到设定阈值时推送提醒"
                 enableVibration(true)
             }
             nm.createNotificationChannel(ch)
@@ -92,7 +152,7 @@ object BmsAlertHelper {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val pi = PendingIntent.getActivity(
-            context, 0, intent,
+            context, id, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -105,12 +165,12 @@ object BmsAlertHelper {
 
         val notif = builder
             .setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle("ANT BMS 低电量提醒：${soc}%")
-            .setContentText(String.format(Locale.US, "当前总电压 %.2fV，已低于 20%%，请及时充电！", voltage))
+            .setContentTitle(title)
+            .setContentText(content)
             .setContentIntent(pi)
             .setAutoCancel(true)
             .build()
 
-        nm.notify(NOTIF_ID, notif)
+        nm.notify(id, notif)
     }
 }

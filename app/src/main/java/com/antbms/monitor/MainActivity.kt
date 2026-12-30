@@ -126,5 +126,31 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun isConnected(): Boolean = mqttClient.isConnected()
+
+        @JavascriptInterface
+        fun getAppVersion(): String {
+            return try {
+                val pInfo = packageManager.getPackageInfo(packageName, 0)
+                "v" + (pInfo.versionName ?: "1.0.0")
+            } catch (_: Exception) {
+                "v1.0.0"
+            }
+        }
+
+        @JavascriptInterface
+        fun getAlertConfig(): String {
+            val a = BmsAlertHelper.loadAlertConfig(applicationContext)
+            return JSONObject().apply {
+                put("lowEnabled", a.lowEnabled)
+                put("lowSoc", a.lowSoc)
+                put("highEnabled", a.highEnabled)
+                put("highSoc", a.highSoc)
+            }.toString()
+        }
+
+        @JavascriptInterface
+        fun saveAlertConfig(jsonStr: String): Boolean {
+            return BmsAlertHelper.saveAlertConfig(applicationContext, jsonStr)
+        }
     }
 }

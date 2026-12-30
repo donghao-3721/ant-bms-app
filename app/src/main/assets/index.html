@@ -90,7 +90,7 @@
   <div class="navbar">
     <div class="nav-side"><span id="onlineBadge" class="badge-offline">等待 MQTT</span></div>
     <div class="nav-title" id="navTitle">ANT BMS</div>
-    <div class="nav-side nav-right"></div>
+    <div class="nav-side nav-right"><span id="appVer" style="font-size:11px;color:rgba(255,255,255,.88);font-weight:600">v1.0</span></div>
   </div>
 
   <!-- Tab 1: 实时状态 -->
@@ -188,6 +188,22 @@
         </select>
       </div>
       <div style="font-size:11.5px;color:#64748b;padding-top:6px;line-height:1.5">说明：最快刷新速度取决于设备端 MQTT 上报间隔（可在 194 页面「自定义 MQTT 服务器设置」中把上报间隔改为 1 秒）。</div>
+    </div>
+
+    <div class="card">
+      <div class="section-head"><div class="head-bar"></div><div class="head-title">电量通知提醒设置</div></div>
+      <div class="setting-row">
+        <label style="display:flex;align-items:center;gap:6px"><input id="aHighEn" type="checkbox" style="width:16px;height:16px" checked><span>充电达到 (%)</span></label>
+        <input id="aHighSoc" class="s-input" type="number" min="2" max="100" style="width:88px" value="90">
+      </div>
+      <div class="setting-row">
+        <label style="display:flex;align-items:center;gap:6px"><input id="aLowEn" type="checkbox" style="width:16px;height:16px" checked><span>放电低于 (%)</span></label>
+        <input id="aLowSoc" class="s-input" type="number" min="1" max="99" style="width:88px" value="20">
+      </div>
+      <div style="margin-top:10px">
+        <button class="ctrl-btn" style="width:100%;padding:9px" onclick="saveAlertCfg()">保存通知阈值</button>
+      </div>
+      <div id="alertTip" style="font-size:12px;color:#16a34a;text-align:center;margin-top:6px;min-height:16px"></div>
     </div>
 
     <div class="card">
@@ -505,8 +521,46 @@ setInterval(() => {
   }
 }, 5000);
 
+function loadAlertCfg() {
+  let a = { lowEnabled: true, lowSoc: 20, highEnabled: true, highSoc: 90 };
+  try {
+    if (window.AndroidMqtt && window.AndroidMqtt.getAlertConfig) {
+      a = Object.assign(a, JSON.parse(window.AndroidMqtt.getAlertConfig()));
+    } else {
+      a = Object.assign(a, JSON.parse(localStorage.getItem('bms_alert_cfg') || '{}'));
+    }
+  } catch (e) {}
+  if (el('aHighEn')) el('aHighEn').checked = !!a.highEnabled;
+  if (el('aHighSoc')) el('aHighSoc').value = String(a.highSoc ?? 90);
+  if (el('aLowEn')) el('aLowEn').checked = !!a.lowEnabled;
+  if (el('aLowSoc')) el('aLowSoc').value = String(a.lowSoc ?? 20);
+}
+
+function saveAlertCfg() {
+  const a = {
+    highEnabled: !!el('aHighEn').checked,
+    highSoc: Math.max(2, Math.min(100, parseInt(el('aHighSoc').value, 10) || 90)),
+    lowEnabled: !!el('aLowEn').checked,
+    lowSoc: Math.max(1, Math.min(99, parseInt(el('aLowSoc').value, 10) || 20))
+  };
+  el('aHighSoc').value = String(a.highSoc);
+  el('aLowSoc').value = String(a.lowSoc);
+  if (window.AndroidMqtt && window.AndroidMqtt.saveAlertConfig) {
+    const ok = window.AndroidMqtt.saveAlertConfig(JSON.stringify(a));
+    el('alertTip').textContent = ok ? '通知阈值已保存并生效！' : '保存失败';
+  } else {
+    localStorage.setItem('bms_alert_cfg', JSON.stringify(a));
+    el('alertTip').textContent = '已在预览模式保存通知阈值';
+  }
+  setTimeout(() => { el('alertTip').textContent = ''; }, 2200);
+}
+
 renderMetrics({});
 loadMqttCfg();
+loadAlertCfg();
+if (window.AndroidMqtt && window.AndroidMqtt.getAppVersion && el('appVer')) {
+  el('appVer').textContent = window.AndroidMqtt.getAppVersion();
+}
 </script>
 </body>
 </html>
