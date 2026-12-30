@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>ANT BMS 实时监控</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;background:#eef2f7;color:#0f172a;min-height:100vh}
+  .page{max-width:480px;margin:0 auto;padding-bottom:78px}
+  .navbar{height:52px;background:linear-gradient(135deg,#0b88f5 0%,#2563eb 100%);display:flex;align-items:center;justify-content:space-between;padding:0 16px;position:sticky;top:0;z-index:10;box-shadow:0 4px 14px rgba(37,99,235,.22)}
+  .nav-side{width:88px;display:flex;align-items:center}
+  .nav-right{justify-content:flex-end}
+  .nav-title{font-size:17px;font-weight:700;color:#fff;letter-spacing:.6px}
+  .badge-online{font-size:11px;padding:3px 9px;border-radius:99px;background:rgba(255,255,255,.95);color:#15803d;font-weight:700;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+  .badge-offline{font-size:11px;padding:3px 9px;border-radius:99px;background:#fee2e2;color:#b91c1c;font-weight:700;white-space:nowrap}
+  .content{padding:12px 12px 0}
+  .card{background:#fff;border:1px solid rgba(226,232,240,.85);border-radius:16px;padding:15px 16px;margin-bottom:12px;box-shadow:0 4px 16px rgba(15,23,42,.045)}
+  .info-card{display:flex;justify-content:space-between;gap:12px}
+  .info-left{flex:1;min-width:0}
+  .info-row{display:flex;line-height:26px;font-size:13.5px}
+  .info-label{color:#4b5563;white-space:nowrap}
+  .info-value{color:#1685f5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .info-right{width:76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;flex-shrink:0}
+  .badge-circle{width:34px;height:34px;border-radius:50%;background:#1685f5;color:#fff;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center}
+  .status-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .status-list{flex:1.15;min-width:0}
+  .status-row{display:flex;align-items:center;height:28px;font-size:13.5px}
+  .status-label{width:70px;color:#4b5563;flex-shrink:0}
+  .dot{width:10px;height:10px;border-radius:50%;margin-right:7px;flex-shrink:0}
+  .dot-green{background:#22c55e}.dot-orange{background:#f59e0b}.dot-red{background:#ef4444}.dot-gray{background:#cbd5e1}
+  .bat-anim{position:relative;width:24px;height:12px;border:1.5px solid #94a3b8;border-radius:3px;padding:1px;margin-right:7px;flex-shrink:0;display:flex;align-items:center;background:#f8fafc}
+  .bat-anim::after{content:'';position:absolute;right:-4px;top:2.5px;width:2.5px;height:5px;border-radius:0 2px 2px 0;background:#94a3b8}
+  .bat-fill{height:100%;border-radius:1.5px;transition:width .4s ease}
+  .bat-anim.charging{border-color:#22c55e}.bat-anim.charging::after{background:#22c55e}
+  .bat-anim.charging .bat-fill{background:linear-gradient(90deg,#16a34a,#4ade80);animation:batCharge 1.6s ease-in-out infinite}
+  .bat-anim.discharging{border-color:#f59e0b}.bat-anim.discharging::after{background:#f59e0b}
+  .bat-anim.discharging .bat-fill{background:linear-gradient(90deg,#d97706,#fbbf24);animation:batDischarge 1.8s ease-in-out infinite}
+  .bat-anim.idle{border-color:#94a3b8}.bat-anim.idle .bat-fill{background:#94a3b8;width:55%}
+  @keyframes batCharge{0%{width:15%;opacity:.75}70%{width:100%;opacity:1}100%{width:100%;opacity:.55}}
+  @keyframes batDischarge{0%{width:95%;opacity:1}75%{width:20%;opacity:.75}100%{width:95%;opacity:.9}}
+  .cap-box{flex:.75;display:flex;flex-direction:column;align-items:center;text-align:center}
+  .cap-label{font-size:12px;color:#4b5563}
+  .cap-val{font-size:14px;font-weight:600;margin-top:2px;white-space:nowrap}
+  .cap-blue{color:#1685f5}.cap-orange{color:#d97706}
+  .cap-mt{margin-top:10px}
+  .soc-ball{width:96px;height:96px;border-radius:50%;border:2px solid #dbeafe;background:#eff6ff;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+  .soc-water{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(180deg,#1b8cf5 0%,#1472d4 100%);transition:height .5s ease}
+  .soc-text{position:relative;z-index:2;font-size:21px;font-weight:700;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.25)}
+  .status-footer{display:flex;justify-content:space-between;margin-top:12px;padding-top:8px;border-top:1px solid #f1f5f9;font-size:12px;color:#4b5563}
+  .metric-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:2px 0}
+  .metric-item{display:flex;flex-direction:column;align-items:center;text-align:center;background:#f8fafc;border:1px solid #f1f5f9;border-radius:12px;padding:10px 6px}
+  .metric-icon{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;font-weight:700;margin-bottom:6px;box-shadow:0 2px 6px rgba(15,23,42,.12)}
+  .metric-label{font-size:11.5px;color:#64748b;margin-bottom:2px}
+  .metric-val{font-size:13.5px;font-weight:700;white-space:nowrap}
+  .temp-pill{background:#f8fafc;border:1px solid #f1f5f9;border-radius:12px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:#475569}
+  .bottom-row{display:flex;gap:12px}
+  .half-card{flex:1;min-width:0;min-height:110px}
+  .section-head{display:flex;align-items:center;margin-bottom:10px}
+  .head-bar{width:3px;height:15px;background:#4b5563;border-radius:2px;margin-right:7px}
+  .head-title{font-size:14px;color:#374151;font-weight:600}
+  .alert-item{display:flex;align-items:center;padding:4px 0;font-size:12.5px;color:#4b5563}
+  .empty-tip{font-size:12.5px;color:#9ca3af;padding-top:10px}
+  .tab-panel{display:none}.tab-panel.active{display:block}
+  .tabbar{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:480px;height:56px;background:#fff;border-top:1px solid #e2e8f0;display:flex;z-index:20;box-shadow:0 -2px 10px rgba(15,23,42,.05)}
+  .tab-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:#7f8c9b;font-size:11.5px;cursor:pointer;user-select:none}
+  .tab-item.active{color:#0b88f5;font-weight:600}
+  .tab-icon{font-size:18px;line-height:1}
+  .setting-row{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid #f1f5f9;font-size:13.5px;gap:10px}
+  .setting-row:last-child{border-bottom:none}
+  .s-input{width:190px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;color:#0b88f5;text-align:right;background:#f8fafc}
+  .ctrl-btn{padding:7px 14px;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;color:#fff;background:#0b88f5}
+  .ctrl-btn.off{background:#cbd5e1;color:#334155}
+  .note-box{background:#fef3c7;border:1px solid #f59e0b;color:#92400e;border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.6;margin-bottom:12px}
+  .mqtt-stat{font-size:12px;padding:8px 10px;border-radius:8px;background:#f1f5f9;color:#475569;margin-bottom:10px}
+  .mqtt-stat.ok{background:#dcfce7;color:#166534}
+  .mqtt-stat.err{background:#fee2e2;color:#991b1b}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="navbar">
+    <div class="nav-side"><span id="onlineBadge" class="badge-offline">等待 MQTT</span></div>
+    <div class="nav-title" id="navTitle">ANT BMS</div>
+    <div class="nav-side nav-right"></div>
+  </div>
+
+  <!-- Tab 1: 实时状态 -->
+  <div class="content tab-panel active" id="panel-index">
+    <div class="card info-card">
+      <div class="info-left">
+        <div class="info-row"><span class="info-label">设备名称：</span><span class="info-value" id="dName">--</span></div>
+        <div class="info-row"><span class="info-label">运行时间：</span><span class="info-value" id="dUp">--</span></div>
+        <div class="info-row"><span class="info-label">软件版本：</span><span class="info-value" id="dSw">--</span></div>
+        <div class="info-row"><span class="info-label">硬件版本：</span><span class="info-value" id="dHw">--</span></div>
+        <div class="info-row"><span class="info-label">电池类型：</span><span class="info-value" id="dType">--</span></div>
+      </div>
+      <div class="info-right">
+        <div class="badge-circle" id="dCount">0</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="status-top">
+        <div class="status-list">
+          <div class="status-row"><span class="status-label">电池状态</span><span class="bat-anim idle" id="batIcon"><span class="bat-fill" id="batFill"></span></span><span id="sBat">--</span></div>
+          <div class="status-row"><span class="status-label">充电 MOS</span><span class="dot dot-gray" id="dotCm"></span><span id="sCm">--</span></div>
+          <div class="status-row"><span class="status-label">放电 MOS</span><span class="dot dot-gray" id="dotDm"></span><span id="sDm">--</span></div>
+          <div class="status-row"><span class="status-label">均衡状态</span><span class="dot dot-gray" id="dotBl"></span><span id="sBl">--</span></div>
+        </div>
+        <div class="cap-box">
+          <div class="cap-label">总容量</div>
+          <div class="cap-val cap-blue" id="mCa">--</div>
+          <div class="cap-label cap-mt">剩余容量</div>
+          <div class="cap-val cap-orange" id="mRn">--</div>
+        </div>
+        <div class="soc-ball">
+          <div class="soc-water" id="socWater" style="height:0%"></div>
+          <div class="soc-text" id="socText">--%</div>
+        </div>
+      </div>
+      <div class="status-footer">
+        <span id="fTemp">MOS: -- | 均衡: --</span>
+        <span id="fAge">更新: --</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="metric-grid" id="metricGrid"></div>
+    </div>
+
+    <div class="card" style="padding:13px 16px">
+      <div class="section-head" style="margin-bottom:10px"><div class="head-bar"></div><div class="head-title">温度信息（6 路 BMS + 网关芯片）</div></div>
+      <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">
+        <div class="temp-pill"><span>MOS 管温度</span><b id="tMos" style="color:#0b88f5">-- °C</b></div>
+        <div class="temp-pill"><span>均衡温度</span><b id="tBal" style="color:#6366f1">-- °C</b></div>
+        <div class="temp-pill"><span>温度探头 1</span><b id="t1" style="color:#14a39a">-- °C</b></div>
+        <div class="temp-pill"><span>温度探头 2</span><b id="t2" style="color:#14a39a">-- °C</b></div>
+        <div class="temp-pill"><span>温度探头 3</span><b id="t3" style="color:#14a39a">-- °C</b></div>
+        <div class="temp-pill"><span>温度探头 4</span><b id="t4" style="color:#14a39a">-- °C</b></div>
+        <div class="temp-pill" style="grid-column:span 2"><span>ESP32-S3 芯片温度</span><b id="tEsp" style="color:#f59e0b">-- °C</b></div>
+      </div>
+    </div>
+
+    <div class="bottom-row">
+      <div class="card half-card">
+        <div class="section-head"><div class="head-bar"></div><div class="head-title">保护信息</div></div>
+        <div id="ptList"><div class="empty-tip">当前无保护</div></div>
+      </div>
+      <div class="card half-card">
+        <div class="section-head"><div class="head-bar"></div><div class="head-title">告警信息</div></div>
+        <div id="wnList"><div class="empty-tip">当前无告警</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tab 2: 参数设置 (MQTT) -->
+  <div class="content tab-panel" id="panel-settings">
+    <div class="card">
+      <div class="section-head"><div class="head-bar"></div><div class="head-title">MQTT 服务器设置</div></div>
+      <div id="mqttStat" class="mqtt-stat">状态：等待连接...</div>
+      <div class="setting-row"><span>Broker 地址</span><input id="mHost" class="s-input" placeholder="mqtt.bemfa.com"></div>
+      <div class="setting-row"><span>端口</span><input id="mPort" class="s-input" type="number" placeholder="9501 / 1883"></div>
+      <div class="setting-row"><span>Client ID (私钥)</span><input id="mCid" class="s-input" placeholder="巴法云填私钥 UID"></div>
+      <div class="setting-row"><span>用户名 (可选)</span><input id="mUser" class="s-input" placeholder="巴法云留空"></div>
+      <div class="setting-row"><span>密码 (可选)</span><input id="mPass" class="s-input" type="password" placeholder="巴法云留空"></div>
+      <div class="setting-row"><span>数据主题 (Sub)</span><input id="mSub" class="s-input" placeholder="如 bms"></div>
+      <div class="setting-row"><span>控制主题 (Pub)</span><input id="mCtrl" class="s-input" placeholder="如 bms_ctrl"></div>
+      <div class="setting-row"><span>TLS 加密 (8883)</span><input id="mTls" type="checkbox" style="width:18px;height:18px"></div>
+      <div style="display:flex;gap:10px;margin-top:12px">
+        <button class="ctrl-btn" style="flex:1;padding:10px" onclick="saveMqttCfg()">保存并重新连接 MQTT</button>
+      </div>
+      <div id="cfgTip" style="font-size:12px;color:#16a34a;text-align:center;margin-top:8px;min-height:16px"></div>
+    </div>
+
+    <div class="card">
+      <div class="section-head"><div class="head-bar"></div><div class="head-title">最近电压 / 电流曲线（最多 120 点）</div></div>
+      <div style="font-size:11.5px;color:#64748b;display:flex;justify-content:space-between;margin-bottom:6px">
+        <span style="color:#1d4ed8">● 总电压 (V)</span>
+        <span style="color:#0d9488">● 电流 (A)</span>
+      </div>
+      <svg id="histChart" viewBox="0 0 360 110" style="width:100%;height:110px;background:#f8fafc;border-radius:8px;border:1px solid #e2e8f0">
+        <text x="180" y="58" text-anchor="middle" fill="#94a3b8" font-size="12">等待采样数据...</text>
+      </svg>
+    </div>
+  </div>
+
+  <!-- Tab 3: BMS控制 -->
+  <div class="content tab-panel" id="panel-control">
+    <div class="note-box"><b>安全提醒：</b>通过 MQTT 下发控制指令，请确保设备端已订阅控制主题并确认当前负载安全！</div>
+    <div class="card">
+      <div class="section-head"><div class="head-bar"></div><div class="head-title">MOS 与均衡控制</div></div>
+      <div class="setting-row"><span>充电 MOS 开关</span><button class="ctrl-btn" id="btnCm" onclick="sendCtrl('cm')">读取中...</button></div>
+      <div class="setting-row"><span>放电 MOS 开关</span><button class="ctrl-btn" id="btnDm" onclick="sendCtrl('dm')">读取中...</button></div>
+      <div class="setting-row"><span>主动均衡开关</span><button class="ctrl-btn" id="btnBl" onclick="sendCtrl('bl')">读取中...</button></div>
+      <div id="ctrlMsg" style="font-size:12.5px;color:#0b88f5;text-align:center;margin-top:10px;min-height:18px"></div>
+    </div>
+  </div>
+
+  <!-- 底部 3 栏菜单 -->
+  <div class="tabbar">
+    <div class="tab-item active" onclick="switchTab('index','ANT BMS',this)"><span class="tab-icon">⚡</span><span>实时状态</span></div>
+    <div class="tab-item" onclick="switchTab('settings','参数设置',this)"><span class="tab-icon">⚙</span><span>参数设置</span></div>
+    <div class="tab-item" onclick="switchTab('control','BMS控制',this)"><span class="tab-icon">🎛</span><span>BMS控制</span></div>
+  </div>
+</div>
+
+<script>
+const el = id => document.getElementById(id);
+const ctrlState = { cm: true, dm: true, bl: false };
+const historyPts = [];
+let lastRxMs = 0;
+
+function switchTab(key, title, node) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-item').forEach(t => t.classList.remove('active'));
+  el('panel-' + key).classList.add('active');
+  node.classList.add('active');
+  el('navTitle').textContent = title;
+}
+
+function loadMqttCfg() {
+  let c = { host: 'mqtt.bemfa.com', port: 9501, clientId: '', username: '', password: '', subTopic: 'bms', ctrlTopic: 'bms_ctrl', useTls: false };
+  try {
+    if (window.AndroidMqtt) c = Object.assign(c, JSON.parse(window.AndroidMqtt.getConfig()));
+    else c = Object.assign(c, JSON.parse(localStorage.getItem('bms_mqtt_cfg') || '{}'));
+  } catch (e) {}
+  el('mHost').value = c.host || '';
+  el('mPort').value = c.port || 9501;
+  el('mCid').value = c.clientId || '';
+  el('mUser').value = c.username || '';
+  el('mPass').value = c.password || '';
+  el('mSub').value = c.subTopic || 'bms';
+  el('mCtrl').value = c.ctrlTopic || 'bms_ctrl';
+  el('mTls').checked = !!c.useTls;
+}
+
+function saveMqttCfg() {
+  const c = {
+    host: el('mHost').value.trim(),
+    port: parseInt(el('mPort').value, 10) || 9501,
+    clientId: el('mCid').value.trim(),
+    username: el('mUser').value.trim(),
+    password: el('mPass').value,
+    subTopic: el('mSub').value.trim() || 'bms',
+    ctrlTopic: el('mCtrl').value.trim() || 'bms_ctrl',
+    useTls: el('mTls').checked
+  };
+  if (window.AndroidMqtt) {
+    const ok = window.AndroidMqtt.saveConfig(JSON.stringify(c));
+    el('cfgTip').textContent = ok ? '已保存，正在重连 MQTT...' : '保存失败';
+  } else {
+    localStorage.setItem('bms_mqtt_cfg', JSON.stringify(c));
+    el('cfgTip').textContent = '已在浏览器预览模式保存配置';
+  }
+  setTimeout(() => { el('cfgTip').textContent = ''; }, 2500);
+}
+
+window.onMqttStatus = function(connected, msg) {
+  const s = el('mqttStat');
+  s.textContent = '状态：' + msg;
+  s.className = 'mqtt-stat ' + (connected ? 'ok' : 'err');
+  if (!connected && Date.now() - lastRxMs > 15000) {
+    el('onlineBadge').textContent = 'MQTT 离线';
+    el('onlineBadge').className = 'badge-offline';
+  }
+};
+
+window.onMqttMessage = function(topic, payload) {
+  try {
+    const p = JSON.parse(payload);
+    if (p && typeof p === 'object') {
+      lastRxMs = Date.now();
+      renderData(p);
+    }
+  } catch (e) {}
+};
+
+function syncCtrlBtns() {
+  [['cm','btnCm'],['dm','btnDm'],['bl','btnBl']].forEach(([k, id]) => {
+    const b = el(id);
+    if (!b) return;
+    b.textContent = ctrlState[k] ? '已打开' : '已关闭';
+    b.className = 'ctrl-btn' + (ctrlState[k] ? '' : ' off');
+  });
+}
+
+function sendCtrl(k) {
+  const targetOn = !ctrlState[k];
+  const names = { cm: '充电 MOS', dm: '放电 MOS', bl: '主动均衡' };
+  const cmdMap = {
+    cm: targetOn ? 'chg_on' : 'chg_off',
+    dm: targetOn ? 'dsg_on' : 'dsg_off',
+    bl: targetOn ? 'bal_on' : 'bal_off',
+  };
+  const actText = targetOn ? '打开' : '关闭';
+  if (!confirm(`⚠️ 确认要【${actText}】保护板的【${names[k]}】吗？\n\n请确保当前处于安全状态！`)) return;
+  if (window.AndroidMqtt) {
+    const ok = window.AndroidMqtt.publishCtrl(cmdMap[k]);
+    el('ctrlMsg').textContent = ok
+      ? `已发送指令【${actText}${names[k]}】，等待保护板响应...`
+      : '发送失败：请先确认 MQTT 已连接';
+  } else {
+    el('ctrlMsg').textContent = '当前为电脑预览模式，请在手机 APK 中执行';
+  }
+}
+
+const fmtDur = s => {
+  s = Math.max(0, Math.floor(Number(s) || 0));
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  return d > 0 ? `${d}天${h}时${m}分${sec}秒` : `${h}时${m}分${sec}秒`;
+};
+
+function renderMetrics(p) {
+  const v = Number(p.v || 0), i = Number(p.i || 0);
+  const pw = p.pw !== undefined ? Number(p.pw) : Math.round(v * i);
+  const cmax = Number(p.cmax || 0), cmin = Number(p.cmin || 0), cavg = Number(p.cavg || 0);
+  const dv = p.dv !== undefined ? Number(p.dv) : (cmax - cmin);
+  const cy = Number(p.cy || 0), ca = Number(p.ca || 0);
+  const cycles = ca > 0 ? Math.round(cy / ca / 2) : 0;
+  const boltUp = '<svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z"/></svg>';
+  const items = [
+    ['总电压', `${v.toFixed(2)}V`, '#1D4ED8', 'linear-gradient(135deg,#3b82f6,#1d4ed8)', 'V'],
+    ['电流', `${i.toFixed(2)}A`, '#0F766E', 'linear-gradient(135deg,#2dd4bf,#0d9488)', 'A'],
+    ['功率', `${Math.round(pw)}W`, '#1E293B', 'linear-gradient(135deg,#0ea5e9,#2563eb)', 'W'],
+    ['最高电压', `${cmax.toFixed(3)}V`, '#BE123C', 'linear-gradient(135deg,#fb7185,#e11d48)', boltUp],
+    ['最低电压', `${cmin.toFixed(3)}V`, '#B45309', 'linear-gradient(135deg,#fbbf24,#d97706)', boltUp],
+    ['平均电压', `${cavg.toFixed(3)}V`, '#15803D', 'linear-gradient(135deg,#4ade80,#16a34a)', '≈'],
+    ['压差', `${dv.toFixed(3)}V`, '#6D28D9', 'linear-gradient(135deg,#a78bfa,#7c3aed)', 'Δ'],
+    ['总循环', `${cy.toFixed(1)}AH`, '#334155', 'linear-gradient(135deg,#38bdf8,#0284c7)', '↻'],
+    ['循环次数', `${cycles} 次`, '#0369A1', 'linear-gradient(135deg,#22d3ee,#0284c7)', '#'],
+  ];
+  el('metricGrid').innerHTML = items.map(([label, val, color, bg, icon]) =>
+    `<div class="metric-item"><div class="metric-icon" style="background:${bg}">${icon}</div><div class="metric-label">${label}</div><div class="metric-val" style="color:${color}">${val}</div></div>`
+  ).join('');
+}
+
+function renderList(id, arr, emptyText, dotCls) {
+  if (!Array.isArray(arr) || arr.length === 0) {
+    el(id).innerHTML = `<div class="empty-tip">${emptyText}</div>`;
+    return;
+  }
+  el(id).innerHTML = arr.map(t => `<div class="alert-item"><span class="dot ${dotCls}"></span><span>${t}</span></div>`).join('');
+}
+
+function renderHistoryChart() {
+  const svg = el('histChart');
+  if (!svg || historyPts.length < 2) return;
+  const W = 360, H = 110, pad = 12;
+  const vs = historyPts.map(x => Number(x.v || 0));
+  const is = historyPts.map(x => Number(x.i || 0));
+  const mkPath = (arr, color) => {
+    let mn = Math.min(...arr), mx = Math.max(...arr);
+    if (mx - mn < 0.01) { mn -= 0.5; mx += 0.5; }
+    const d = arr.map((val, idx) => {
+      const x = pad + (idx / (arr.length - 1)) * (W - pad * 2);
+      const y = H - pad - ((val - mn) / (mx - mn)) * (H - pad * 2);
+      return `${idx === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(' ');
+    return `<path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  };
+  svg.innerHTML = mkPath(vs, '#1d4ed8') + mkPath(is, '#0d9488') +
+    `<text x="${W - 8}" y="14" text-anchor="end" fill="#1d4ed8" font-size="10">${vs[vs.length - 1].toFixed(2)}V</text>` +
+    `<text x="${W - 8}" y="${H - 4}" text-anchor="end" fill="#0d9488" font-size="10">${is[is.length - 1].toFixed(1)}A</text>`;
+}
+
+function renderData(p) {
+  el('onlineBadge').textContent = '实时在线';
+  el('onlineBadge').className = 'badge-online';
+  el('dCount').textContent = '1';
+  el('dName').textContent = p.name || '--';
+  el('dUp').textContent = p.up !== undefined ? fmtDur(p.up) : '--';
+  el('dSw').textContent = p.sw || '--';
+  el('dHw').textContent = p.hw || '--';
+  el('dType').textContent = p.type || '--';
+
+  const soc = Math.max(0, Math.min(100, Number(p.soc || 0)));
+  el('socWater').style.height = soc + '%';
+  el('socText').textContent = Math.round(soc) + '%';
+  el('mCa').textContent = p.ca !== undefined ? `${Number(p.ca).toFixed(1)}AH` : '--';
+  el('mRn').textContent = p.rn !== undefined ? `${Number(p.rn).toFixed(2)}AH` : '--';
+
+  const cur = Number(p.i || 0);
+  if (cur < -0.1) { el('sBat').textContent = '充电'; el('batIcon').className = 'bat-anim charging'; }
+  else if (cur > 0.1) { el('sBat').textContent = '放电'; el('batIcon').className = 'bat-anim discharging'; }
+  else { el('sBat').textContent = '静置'; el('batIcon').className = 'bat-anim idle'; el('batFill').style.width = soc + '%'; }
+
+  const cm = Number(p.cm) === 1, dm = Number(p.dm) === 1, bl = Number(p.bl) > 0;
+  ctrlState.cm = cm; ctrlState.dm = dm; ctrlState.bl = bl;
+  syncCtrlBtns();
+  el('sCm').textContent = cm ? '打开' : '关闭'; el('dotCm').className = 'dot ' + (cm ? 'dot-green' : 'dot-red');
+  el('sDm').textContent = dm ? '打开' : '关闭'; el('dotDm').className = 'dot ' + (dm ? 'dot-green' : 'dot-red');
+  el('sBl').textContent = p.blt || (bl ? '均衡中' : '关闭'); el('dotBl').className = 'dot ' + (bl ? 'dot-green' : 'dot-gray');
+
+  const fmtT = v => (v !== undefined && v !== null) ? `${Number(v).toFixed(1)} °C` : '-- °C';
+  const tm = fmtT(p.tm), tb = fmtT(p.tb);
+  el('tMos').textContent = tm; el('tBal').textContent = tb;
+  el('t1').textContent = fmtT(p.t1); el('t2').textContent = fmtT(p.t2);
+  el('t3').textContent = fmtT(p.t3); el('t4').textContent = fmtT(p.t4);
+  if (el('tEsp')) el('tEsp').textContent = fmtT(p.et);
+  el('tMos').style.color = (p.tm !== undefined && Number(p.tm) >= 60) ? '#ef4444' : '#0b88f5';
+  el('fTemp').textContent = `MOS: ${tm} | 均衡: ${tb}`;
+  el('fAge').textContent = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+
+  renderMetrics(p);
+  historyPts.push({ v: p.v || 0, i: p.i || 0 });
+  if (historyPts.length > 120) historyPts.shift();
+  renderHistoryChart();
+
+  const mosStatusMap = {
+    0: '关闭', 2: '过充/过放保护', 3: '过流保护', 4: '充满/欠压',
+    5: '总压异常', 6: '电芯过温保护', 7: 'MOS过温保护', 8: '电流异常',
+    9: '均衡线掉串', 10: '主板过温保护', 12: '开启失败', 13: 'MOS异常',
+    14: '等待中', 15: '手动关闭', 16: '二级电压保护', 17: '低温保护',
+    18: '压差过大保护', 20: '自检异常'
+  };
+  const ptArr = Array.isArray(p.pt) ? [...p.pt] : [];
+  const wnArr = Array.isArray(p.wn) ? [...p.wn] : [];
+  const cmCode = Number(p.cm ?? 1), dmCode = Number(p.dm ?? 1);
+  if (cmCode !== 1) {
+    const lbl = mosStatusMap[cmCode] || `状态码 ${cmCode}`;
+    if (cmCode === 15 || cmCode === 0 || cmCode === 14) wnArr.push(`充电 MOS：${lbl}`);
+    else ptArr.push(`充电保护：${lbl}`);
+  }
+  if (dmCode !== 1) {
+    const lbl = mosStatusMap[dmCode] || `状态码 ${dmCode}`;
+    if (dmCode === 15 || dmCode === 0 || dmCode === 14) wnArr.push(`放电 MOS：${lbl}`);
+    else ptArr.push(`放电保护：${lbl}`);
+  }
+  const dvVal = Number(p.cmax || 0) - Number(p.cmin || 0);
+  if (dvVal >= 0.08) wnArr.push(`电芯压差偏大 (${dvVal.toFixed(3)}V)`);
+  if (p.tm !== undefined && Number(p.tm) >= 60) wnArr.push(`MOS 温度偏高 (${Number(p.tm).toFixed(1)}°C)`);
+  if (p.soc !== undefined && Number(p.soc) <= 15) wnArr.push(`剩余电量偏低 (${Math.round(p.soc)}%)`);
+  renderList('ptList', ptArr, '当前无保护', 'dot-red');
+  renderList('wnList', wnArr, '当前无告警', 'dot-orange');
+}
+
+// 超过 20 秒未收到 MQTT 数据自动标记离线
+setInterval(() => {
+  if (lastRxMs > 0 && Date.now() - lastRxMs > 20000) {
+    el('onlineBadge').textContent = '设备离线';
+    el('onlineBadge').className = 'badge-offline';
+  }
+}, 5000);
+
+renderMetrics({});
+loadMqttCfg();
+</script>
+</body>
+</html>
