@@ -96,16 +96,14 @@ class BmsWidgetProvider : AppWidgetProvider() {
         fun saveAndRefresh(
             context: Context,
             soc: String,
-            vip: String,
-            mos: String,
-            meta: String
+            stateText: String,
+            stateColor: Int
         ) {
             context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putString("soc", soc)
-                .putString("vip", vip)
-                .putString("mos", mos)
-                .putString("meta", meta)
+                .putString("state", stateText)
+                .putInt("stateColor", stateColor)
                 .apply()
             refreshAll(context)
         }
@@ -122,9 +120,8 @@ class BmsWidgetProvider : AppWidgetProvider() {
             val sp = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             val views = RemoteViews(context.packageName, R.layout.bms_widget)
             views.setTextViewText(R.id.w_soc, sp.getString("soc", "--%"))
-            views.setTextViewText(R.id.w_vip, sp.getString("vip", "--V  --A  --W"))
-            views.setTextViewText(R.id.w_mos, sp.getString("mos", "充:--  放:--  均衡:--"))
-            views.setTextViewText(R.id.w_meta, sp.getString("meta", "点击打开 ANT BMS"))
+            views.setTextViewText(R.id.w_state, sp.getString("state", "静置 0.0A"))
+            views.setTextColor(R.id.w_state, sp.getInt("stateColor", 0xFFE2E8F0.toInt()))
 
             val intent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP

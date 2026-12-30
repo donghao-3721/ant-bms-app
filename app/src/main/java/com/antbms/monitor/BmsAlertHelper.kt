@@ -77,20 +77,22 @@ object BmsAlertHelper {
             val socInt = Math.round(socVal).toInt()
             val v = o.optDouble("v", 0.0)
             val i = o.optDouble("i", 0.0)
-            val w = Math.round(v * i)
-            val vip = String.format(Locale.US, "%.2fV  %.1fA  %dW", v, i, w)
-            val cm = if (o.optInt("cm", 0) == 1) "开" else "关"
-            val dm = if (o.optInt("dm", 0) == 1) "开" else "关"
-            val bl = if (o.optInt("bl", 0) > 0) "开" else "关"
-            val tm = o.optDouble("tm", 0.0)
-            val tStr = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+            val stateText = when {
+                i < -0.1 -> String.format(Locale.US, "充电 %.1fA", i)
+                i > 0.1  -> String.format(Locale.US, "放电 %.1fA", i)
+                else     -> "静置 0.0A"
+            }
+            val stateColor = when {
+                i < -0.1 -> 0xFF4ADE80.toInt() // 绿色
+                i > 0.1  -> 0xFFFBBF24.toInt() // 橙黄
+                else     -> 0xFFE2E8F0.toInt() // 浅白
+            }
 
             BmsWidgetProvider.saveAndRefresh(
                 context.applicationContext,
                 "${socInt}%",
-                vip,
-                "充:$cm  放:$dm  均衡:$bl",
-                String.format(Locale.US, "MOS:%.1f°C  更新:%s", tm, tStr)
+                stateText,
+                stateColor
             )
 
             checkBatteryAlerts(context.applicationContext, socInt, v, i)
