@@ -94,7 +94,7 @@ class MainActivity : Activity() {
                     .putString("ctrlTopic", o.optString("ctrlTopic", "bmsctrl").trim())
                     .putBoolean("useTls", o.optBoolean("useTls", false))
                     .apply()
-                mqttClient.start(loadConfig())
+                Thread { mqttClient.start(loadConfig()) }.start()
                 true
             } catch (_: Exception) {
                 false
@@ -103,7 +103,7 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun reconnect() {
-            mqttClient.start(loadConfig())
+            Thread { mqttClient.start(loadConfig()) }.start()
         }
 
         @JavascriptInterface

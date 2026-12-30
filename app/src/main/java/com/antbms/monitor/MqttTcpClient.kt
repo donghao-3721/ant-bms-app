@@ -66,9 +66,20 @@ class MqttTcpClient(
     fun stop() {
         running.set(false)
         connected = false
+        val out = output
+        if (out != null) {
+            try {
+                synchronized(writeLock) {
+                    out.write(byteArrayOf(0xE0.toByte(), 0x00)) // MQTT DISCONNECT，让服务器立即释放旧会话
+                    out.flush()
+                }
+            } catch (_: Exception) {}
+        }
         closeSocket()
-        worker?.interrupt()
+        val w = worker
         worker = null
+        w?.interrupt()
+        try { w?.join(300) } catch (_: Exception) {}
     }
 
     fun publish(topic: String, payload: String): Boolean {
