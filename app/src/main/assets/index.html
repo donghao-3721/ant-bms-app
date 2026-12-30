@@ -129,6 +129,17 @@
       <div class="metric-grid" id="metricGrid"></div>
     </div>
 
+    <div class="bottom-row">
+      <div class="card half-card">
+        <div class="section-head"><div class="head-bar"></div><div class="head-title">保护信息</div></div>
+        <div id="ptList"><div class="empty-tip">当前无保护</div></div>
+      </div>
+      <div class="card half-card">
+        <div class="section-head"><div class="head-bar"></div><div class="head-title">告警信息</div></div>
+        <div id="wnList"><div class="empty-tip">当前无告警</div></div>
+      </div>
+    </div>
+
     <div class="card" style="padding:13px 16px">
       <div class="section-head" style="margin-bottom:10px"><div class="head-bar"></div><div class="head-title">温度信息（6 路 BMS + 网关芯片）</div></div>
       <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">
@@ -139,17 +150,6 @@
         <div class="temp-pill"><span>温度探头 3</span><b id="t3" style="color:#14a39a">-- °C</b></div>
         <div class="temp-pill"><span>温度探头 4</span><b id="t4" style="color:#14a39a">-- °C</b></div>
         <div class="temp-pill" style="grid-column:span 2"><span>ESP32-S3 芯片温度</span><b id="tEsp" style="color:#f59e0b">-- °C</b></div>
-      </div>
-    </div>
-
-    <div class="bottom-row">
-      <div class="card half-card">
-        <div class="section-head"><div class="head-bar"></div><div class="head-title">保护信息</div></div>
-        <div id="ptList"><div class="empty-tip">当前无保护</div></div>
-      </div>
-      <div class="card half-card">
-        <div class="section-head"><div class="head-bar"></div><div class="head-title">告警信息</div></div>
-        <div id="wnList"><div class="empty-tip">当前无告警</div></div>
       </div>
     </div>
   </div>
