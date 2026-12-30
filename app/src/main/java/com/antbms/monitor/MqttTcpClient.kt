@@ -18,7 +18,7 @@ data class MqttConfig(
     val username: String = "",
     val password: String = "",
     val subTopic: String = "bms",
-    val ctrlTopic: String = "bms_ctrl",
+    val ctrlTopic: String = "bmsctrl",
     val useTls: Boolean = false
 )
 

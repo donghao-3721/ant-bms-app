@@ -60,7 +60,7 @@ class MainActivity : Activity() {
         username = prefs.getString("username", "") ?: "",
         password = prefs.getString("password", "") ?: "",
         subTopic = prefs.getString("subTopic", "bms") ?: "bms",
-        ctrlTopic = prefs.getString("ctrlTopic", "bms_ctrl") ?: "bms_ctrl",
+        ctrlTopic = prefs.getString("ctrlTopic", "bmsctrl") ?: "bmsctrl",
         useTls = prefs.getBoolean("useTls", false)
     )
 
@@ -91,7 +91,7 @@ class MainActivity : Activity() {
                     .putString("username", o.optString("username", "").trim())
                     .putString("password", o.optString("password", ""))
                     .putString("subTopic", o.optString("subTopic", "bms").trim())
-                    .putString("ctrlTopic", o.optString("ctrlTopic", "bms_ctrl").trim())
+                    .putString("ctrlTopic", o.optString("ctrlTopic", "bmsctrl").trim())
                     .putBoolean("useTls", o.optBoolean("useTls", false))
                     .apply()
                 mqttClient.start(loadConfig())

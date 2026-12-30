@@ -165,7 +165,7 @@
       <div class="setting-row"><span>用户名 (可选)</span><input id="mUser" class="s-input" placeholder="巴法云留空"></div>
       <div class="setting-row"><span>密码 (可选)</span><input id="mPass" class="s-input" type="password" placeholder="巴法云留空"></div>
       <div class="setting-row"><span>数据主题 (Sub)</span><input id="mSub" class="s-input" placeholder="如 bms"></div>
-      <div class="setting-row"><span>控制主题 (Pub)</span><input id="mCtrl" class="s-input" placeholder="如 bms_ctrl"></div>
+      <div class="setting-row"><span>控制主题 (Pub)</span><input id="mCtrl" class="s-input" placeholder="如 bmsctrl"></div>
       <div class="setting-row"><span>TLS 加密 (8883)</span><input id="mTls" type="checkbox" style="width:18px;height:18px"></div>
       <div style="display:flex;gap:10px;margin-top:12px">
         <button class="ctrl-btn" style="flex:1;padding:10px" onclick="saveMqttCfg()">保存并重新连接 MQTT</button>
@@ -220,7 +220,7 @@ function switchTab(key, title, node) {
 }
 
 function loadMqttCfg() {
-  let c = { host: 'mqtt.bemfa.com', port: 9501, clientId: '', username: '', password: '', subTopic: 'bms', ctrlTopic: 'bms_ctrl', useTls: false };
+  let c = { host: 'mqtt.bemfa.com', port: 9501, clientId: '', username: '', password: '', subTopic: 'bms', ctrlTopic: 'bmsctrl', useTls: false };
   try {
     if (window.AndroidMqtt) c = Object.assign(c, JSON.parse(window.AndroidMqtt.getConfig()));
     else c = Object.assign(c, JSON.parse(localStorage.getItem('bms_mqtt_cfg') || '{}'));
@@ -231,7 +231,7 @@ function loadMqttCfg() {
   el('mUser').value = c.username || '';
   el('mPass').value = c.password || '';
   el('mSub').value = c.subTopic || 'bms';
-  el('mCtrl').value = c.ctrlTopic || 'bms_ctrl';
+  el('mCtrl').value = c.ctrlTopic || 'bmsctrl';
   el('mTls').checked = !!c.useTls;
 }
 
@@ -243,7 +243,7 @@ function saveMqttCfg() {
     username: el('mUser').value.trim(),
     password: el('mPass').value,
     subTopic: el('mSub').value.trim() || 'bms',
-    ctrlTopic: el('mCtrl').value.trim() || 'bms_ctrl',
+    ctrlTopic: el('mCtrl').value.trim() || 'bmsctrl',
     useTls: el('mTls').checked
   };
   if (window.AndroidMqtt) {
