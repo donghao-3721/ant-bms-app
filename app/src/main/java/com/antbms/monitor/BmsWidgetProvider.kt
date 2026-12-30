@@ -97,12 +97,14 @@ class BmsWidgetProvider : AppWidgetProvider() {
             context: Context,
             soc: String,
             stateText: String,
+            currText: String,
             stateColor: Int
         ) {
             context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putString("soc", soc)
                 .putString("state", stateText)
+                .putString("curr", currText)
                 .putInt("stateColor", stateColor)
                 .apply()
             refreshAll(context)
@@ -120,7 +122,8 @@ class BmsWidgetProvider : AppWidgetProvider() {
             val sp = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
             val views = RemoteViews(context.packageName, R.layout.bms_widget)
             views.setTextViewText(R.id.w_soc, sp.getString("soc", "--%"))
-            views.setTextViewText(R.id.w_state, sp.getString("state", "静置 0.0A"))
+            views.setTextViewText(R.id.w_state, sp.getString("state", "静置中"))
+            views.setTextViewText(R.id.w_curr, sp.getString("curr", "0.0A"))
             views.setTextColor(R.id.w_state, sp.getInt("stateColor", 0xFFE2E8F0.toInt()))
 
             val intent = Intent(context, MainActivity::class.java).apply {

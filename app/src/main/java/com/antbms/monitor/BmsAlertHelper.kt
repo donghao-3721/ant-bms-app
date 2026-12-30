@@ -78,10 +78,11 @@ object BmsAlertHelper {
             val v = o.optDouble("v", 0.0)
             val i = o.optDouble("i", 0.0)
             val stateText = when {
-                i < -0.1 -> String.format(Locale.US, "充电 %.1fA", i)
-                i > 0.1  -> String.format(Locale.US, "放电 %.1fA", i)
-                else     -> "静置 0.0A"
+                i < -0.1 -> "充电中"
+                i > 0.1  -> "放电中"
+                else     -> "静置中"
             }
+            val currText = String.format(Locale.US, "%.1fA", i)
             val stateColor = when {
                 i < -0.1 -> 0xFF4ADE80.toInt() // 绿色
                 i > 0.1  -> 0xFFFBBF24.toInt() // 橙黄
@@ -92,6 +93,7 @@ object BmsAlertHelper {
                 context.applicationContext,
                 "${socInt}%",
                 stateText,
+                currText,
                 stateColor
             )
 

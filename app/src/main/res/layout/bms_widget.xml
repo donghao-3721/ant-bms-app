@@ -4,30 +4,50 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
-    android:orientation="vertical"
-    android:padding="6dp"
-    android:gravity="center">
+    android:orientation="horizontal"
+    android:paddingLeft="14dp"
+    android:paddingRight="14dp"
+    android:paddingTop="6dp"
+    android:paddingBottom="6dp"
+    android:gravity="center_vertical">
 
-    <!-- 上方：大字百分比电量 -->
+    <!-- 左侧：超大百分比电量 -->
     <TextView
         android:id="@+id/w_soc"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="--%"
         android:textColor="#4ADE80"
-        android:textSize="22sp"
+        android:textSize="34sp"
         android:textStyle="bold"
         android:singleLine="true" />
 
-    <!-- 下方：充/放电状态 + 电流 -->
-    <TextView
-        android:id="@+id/w_state"
-        android:layout_width="wrap_content"
+    <!-- 右侧：两行小字（状态 + 电流） -->
+    <LinearLayout
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:text="静置 0.0A"
-        android:textColor="#E2E8F0"
-        android:textSize="11sp"
-        android:textStyle="bold"
-        android:singleLine="true" />
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:gravity="end">
+
+        <TextView
+            android:id="@+id/w_state"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="静置中"
+            android:textColor="#E2E8F0"
+            android:textSize="13.5sp"
+            android:textStyle="bold"
+            android:singleLine="true" />
+
+        <TextView
+            android:id="@+id/w_curr"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="0.0A"
+            android:textColor="#CBD5E1"
+            android:textSize="13.5sp"
+            android:singleLine="true" />
+    </LinearLayout>
 </LinearLayout>
