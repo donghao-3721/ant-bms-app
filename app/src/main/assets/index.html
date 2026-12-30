@@ -154,8 +154,33 @@
     </div>
   </div>
 
-  <!-- Tab 2: 参数设置 (MQTT) -->
+  <!-- Tab 2: 参数设置 (图表在上，MQTT 在下) -->
   <div class="content tab-panel" id="panel-settings">
+    <div class="card">
+      <div class="section-head"><div class="head-bar"></div><div class="head-title">最近电压 / 电流曲线（最多 120 点）</div></div>
+      <div style="font-size:11.5px;color:#64748b;display:flex;justify-content:space-between;margin-bottom:6px">
+        <span style="color:#1d4ed8">● 左轴：总电压 (V)</span>
+        <span style="color:#0d9488">● 右轴：电流 (A)</span>
+      </div>
+      <svg id="histChart" viewBox="0 0 360 132" style="width:100%;height:132px;background:#f8fafc;border-radius:8px;border:1px solid #e2e8f0">
+        <text x="180" y="70" text-anchor="middle" fill="#94a3b8" font-size="12">等待采样数据...</text>
+      </svg>
+    </div>
+
+    <div class="card">
+      <div class="section-head"><div class="head-bar"></div><div class="head-title">显示与刷新设置</div></div>
+      <div class="setting-row">
+        <span>页面刷新频率</span>
+        <select id="mRefresh" class="s-input" style="width:130px" onchange="saveRefreshCfg()">
+          <option value="0">实时 (收包即刷)</option>
+          <option value="1">每秒 1 次</option>
+          <option value="2">每 2 秒</option>
+          <option value="5">每 5 秒</option>
+          <option value="10">每 10 秒</option>
+        </select>
+      </div>
+    </div>
+
     <div class="card">
       <div class="section-head"><div class="head-bar"></div><div class="head-title">MQTT 服务器设置</div></div>
       <div id="mqttStat" class="mqtt-stat">状态：等待连接...</div>
@@ -171,17 +196,6 @@
         <button class="ctrl-btn" style="flex:1;padding:10px" onclick="saveMqttCfg()">保存并重新连接 MQTT</button>
       </div>
       <div id="cfgTip" style="font-size:12px;color:#16a34a;text-align:center;margin-top:8px;min-height:16px"></div>
-    </div>
-
-    <div class="card">
-      <div class="section-head"><div class="head-bar"></div><div class="head-title">最近电压 / 电流曲线（最多 120 点）</div></div>
-      <div style="font-size:11.5px;color:#64748b;display:flex;justify-content:space-between;margin-bottom:6px">
-        <span style="color:#1d4ed8">● 总电压 (V)</span>
-        <span style="color:#0d9488">● 电流 (A)</span>
-      </div>
-      <svg id="histChart" viewBox="0 0 360 110" style="width:100%;height:110px;background:#f8fafc;border-radius:8px;border:1px solid #e2e8f0">
-        <text x="180" y="58" text-anchor="middle" fill="#94a3b8" font-size="12">等待采样数据...</text>
-      </svg>
     </div>
   </div>
 
@@ -210,6 +224,13 @@ const el = id => document.getElementById(id);
 const ctrlState = { cm: true, dm: true, bl: false };
 const historyPts = [];
 let lastRxMs = 0;
+let lastRenderMs = 0;
+let refreshSec = Number(localStorage.getItem('bms_refresh_sec') ?? '1');
+
+function saveRefreshCfg() {
+  refreshSec = Number(el('mRefresh').value) || 0;
+  localStorage.setItem('bms_refresh_sec', String(refreshSec));
+}
 
 function switchTab(key, title, node) {
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
@@ -233,6 +254,7 @@ function loadMqttCfg() {
   el('mSub').value = c.subTopic || 'bms';
   el('mCtrl').value = c.ctrlTopic || 'bmsctrl';
   el('mTls').checked = !!c.useTls;
+  if (el('mRefresh')) el('mRefresh').value = String(refreshSec);
 }
 
 function saveMqttCfg() {
@@ -277,8 +299,12 @@ window.onMqttMessage = function(topic, payload) {
   try {
     const p = JSON.parse(payload);
     if (p && typeof p === 'object') {
-      lastRxMs = Date.now();
-      renderData(p);
+      const now = Date.now();
+      lastRxMs = now;
+      if (refreshSec <= 0 || lastRenderMs === 0 || (now - lastRenderMs) >= refreshSec * 1000) {
+        lastRenderMs = now;
+        renderData(p);
+      }
     }
   } catch (e) {}
 };
@@ -353,22 +379,37 @@ function renderList(id, arr, emptyText, dotCls) {
 function renderHistoryChart() {
   const svg = el('histChart');
   if (!svg || historyPts.length < 2) return;
-  const W = 360, H = 110, pad = 12;
+  const W = 360, H = 132, padL = 42, padR = 38, padT = 14, padB = 14;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
   const vs = historyPts.map(x => Number(x.v || 0));
   const is = historyPts.map(x => Number(x.i || 0));
-  const mkPath = (arr, color) => {
+  const bounds = (arr, minSpan) => {
     let mn = Math.min(...arr), mx = Math.max(...arr);
-    if (mx - mn < 0.01) { mn -= 0.5; mx += 0.5; }
+    if (mx - mn < minSpan) { const mid = (mx + mn) / 2; mn = mid - minSpan / 2; mx = mid + minSpan / 2; }
+    return [mn, mx];
+  };
+  const [vMin, vMax] = bounds(vs, 0.2);
+  const [iMin, iMax] = bounds(is, 1.0);
+  const mkPath = (arr, mn, mx, color) => {
     const d = arr.map((val, idx) => {
-      const x = pad + (idx / (arr.length - 1)) * (W - pad * 2);
-      const y = H - pad - ((val - mn) / (mx - mn)) * (H - pad * 2);
+      const x = padL + (idx / (arr.length - 1)) * plotW;
+      const y = padT + plotH - ((val - mn) / (mx - mn)) * plotH;
       return `${idx === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
     }).join(' ');
     return `<path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
   };
-  svg.innerHTML = mkPath(vs, '#1d4ed8') + mkPath(is, '#0d9488') +
-    `<text x="${W - 8}" y="14" text-anchor="end" fill="#1d4ed8" font-size="10">${vs[vs.length - 1].toFixed(2)}V</text>` +
-    `<text x="${W - 8}" y="${H - 4}" text-anchor="end" fill="#0d9488" font-size="10">${is[is.length - 1].toFixed(1)}A</text>`;
+  let grid = '';
+  [0, 0.5, 1].forEach(t => {
+    const y = (padT + t * plotH).toFixed(1);
+    const vLbl = (vMax - t * (vMax - vMin)).toFixed(2);
+    const iLbl = (iMax - t * (iMax - iMin)).toFixed(1);
+    grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3,3"/>`;
+    grid += `<text x="${padL - 4}" y="${Number(y) + 3}" text-anchor="end" fill="#1d4ed8" font-size="9">${vLbl}</text>`;
+    grid += `<text x="${W - padR + 4}" y="${Number(y) + 3}" text-anchor="start" fill="#0d9488" font-size="9">${iLbl}</text>`;
+  });
+  svg.innerHTML = grid +
+    mkPath(vs, vMin, vMax, '#1d4ed8') +
+    mkPath(is, iMin, iMax, '#0d9488');
 }
 
 function renderData(p) {
