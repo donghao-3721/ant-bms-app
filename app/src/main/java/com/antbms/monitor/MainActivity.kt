@@ -1,8 +1,11 @@
 package com.antbms.monitor
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -39,30 +42,19 @@ class MainActivity : Activity() {
                 runOnUiThread { webView.evaluateJavascript(js, null) }
             },
             onMessage = { topic, payload ->
-                try {
-                    val o = JSONObject(payload)
-                    val soc = "${Math.round(o.optDouble("soc", 0.0))}%"
-                    val v = o.optDouble("v", 0.0)
-                    val i = o.optDouble("i", 0.0)
-                    val w = Math.round(v * i)
-                    val vip = String.format("%.2fV  %.1fA  %dW", v, i, w)
-                    val cm = if (o.optInt("cm", 0) == 1) "开" else "关"
-                    val dm = if (o.optInt("dm", 0) == 1) "开" else "关"
-                    val bl = if (o.optInt("bl", 0) > 0) "开" else "关"
-                    val tm = o.optDouble("tm", 0.0)
-                    val tStr = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
-                    BmsWidgetProvider.saveAndRefresh(
-                        applicationContext,
-                        soc, vip,
-                        "充:$cm  放:$dm  均衡:$bl",
-                        String.format("MOS:%.1f°C  更新:%s", tm, tStr)
-                    )
-                } catch (_: Exception) {}
+                BmsAlertHelper.handleTelemetry(applicationContext, payload)
                 val js = "window.onMqttMessage && window.onMqttMessage(${JSONObject.quote(topic)}, ${JSONObject.quote(payload)});"
                 runOnUiThread { webView.evaluateJavascript(js, null) }
             }
         )
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 100)
+        }
+
+        BmsWidgetProvider.scheduleNext(applicationContext)
         webView.loadUrl("file:///android_asset/index.html")
         mqttClient.start(loadConfig())
     }

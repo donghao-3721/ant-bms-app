@@ -1,14 +1,32 @@
 package com.antbms.monitor
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.widget.RemoteViews
+import java.util.concurrent.atomic.AtomicBoolean
 
 class BmsWidgetProvider : AppWidgetProvider() {
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        val act = intent.action
+        if (act == ACTION_REFRESH || act == Intent.ACTION_BOOT_COMPLETED) {
+            scheduleNext(context)
+            fetchOnceInBackground(context.applicationContext)
+        }
+    }
+
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        scheduleNext(context)
+        fetchOnceInBackground(context.applicationContext)
+    }
+
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
@@ -17,10 +35,63 @@ class BmsWidgetProvider : AppWidgetProvider() {
         for (id in appWidgetIds) {
             updateOne(context, appWidgetManager, id)
         }
+        scheduleNext(context)
+        fetchOnceInBackground(context.applicationContext)
     }
 
     companion object {
         private const val PREF_NAME = "ant_bms_widget"
+        const val ACTION_REFRESH = "com.antbms.monitor.ACTION_REFRESH"
+        private const val INTERVAL_MS = 10L * 60L * 1000L // 每 10 分钟后台拉取一次
+
+        fun scheduleNext(context: Context) {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val intent = Intent(context, BmsWidgetProvider::class.java).apply {
+                action = ACTION_REFRESH
+            }
+            val pi = PendingIntent.getBroadcast(
+                context, 2001, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val triggerAt = System.currentTimeMillis() + INTERVAL_MS
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+                } else {
+                    am.set(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+                }
+            } catch (_: Exception) {}
+        }
+
+        private fun fetchOnceInBackground(context: Context) {
+            val cfg = BmsAlertHelper.loadMqttConfig(context)
+            if (cfg.host.isBlank()) return
+            Thread {
+                val gotOne = AtomicBoolean(false)
+                lateinit var client: MqttTcpClient
+                client = MqttTcpClient(
+                    onStatus = { _, _ -> },
+                    onMessage = { _, payload ->
+                        if (gotOne.compareAndSet(false, true)) {
+                            BmsAlertHelper.handleTelemetry(context, payload)
+                            client.stop()
+                        }
+                    }
+                )
+                try {
+                    client.start(cfg)
+                    // 最多等待 12 秒收取一帧数据，收到立即断开省电
+                    var waited = 0
+                    while (!gotOne.get() && waited < 12_000) {
+                        Thread.sleep(300)
+                        waited += 300
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    client.stop()
+                }
+            }.apply { isDaemon = true; start() }
+        }
 
         fun saveAndRefresh(
             context: Context,
