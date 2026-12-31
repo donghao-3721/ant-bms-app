@@ -182,10 +182,12 @@
     </div>
   </div>
 
-  <!-- Tab 2: 参数设置 (功率曲线在上，MQTT 在下) -->
+  <!-- Tab 2: 参数设置 (功率曲线在上可点击展开 08:00~24:00，其余设置默认折叠) -->
   <div class="content tab-panel" id="panel-settings">
-    <div class="card">
-      <div class="section-head"><div class="head-bar"></div><div class="head-title">实时功率曲线（放电↑ / 充电↓）</div></div>
+    <div class="card" onclick="toggleChartMode()" style="cursor:pointer">
+      <div class="section-head" style="justify-content:space-between">
+        <div style="display:flex;align-items:center"><div class="head-bar"></div><div class="head-title" id="chartTitle">实时功率曲线（近 60 分钟 · 点击展开全天）</div></div>
+      </div>
       <div style="font-size:11.5px;color:#64748b;display:flex;justify-content:space-between;margin-bottom:6px">
         <span style="color:#d97706">▲ 上轴：放电 (+kW)</span>
         <span style="color:#16a34a">▼ 下轴：充电 (-kW)</span>
@@ -196,38 +198,48 @@
       </svg>
     </div>
 
-    <div class="card">
-      <div class="section-head"><div class="head-bar"></div><div class="head-title">电量通知提醒设置</div></div>
-      <div class="setting-row">
-        <label style="display:flex;align-items:center;gap:6px"><input id="aHighEn" type="checkbox" style="width:16px;height:16px" checked><span>充电达到 (%)</span></label>
-        <input id="aHighSoc" class="s-input" type="number" min="2" max="100" style="width:88px" value="90">
+    <details class="card">
+      <summary style="cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between">
+        <span style="display:flex;align-items:center"><span class="head-bar"></span><span class="head-title">电量通知提醒设置</span></span>
+        <span style="font-size:12px;color:#94a3b8">点击展开 ▾</span>
+      </summary>
+      <div style="margin-top:8px">
+        <div class="setting-row">
+          <label style="display:flex;align-items:center;gap:6px"><input id="aHighEn" type="checkbox" style="width:16px;height:16px" checked><span>充电达到 (%)</span></label>
+          <input id="aHighSoc" class="s-input" type="number" min="2" max="100" style="width:88px" value="90">
+        </div>
+        <div class="setting-row">
+          <label style="display:flex;align-items:center;gap:6px"><input id="aLowEn" type="checkbox" style="width:16px;height:16px" checked><span>放电低于 (%)</span></label>
+          <input id="aLowSoc" class="s-input" type="number" min="1" max="99" style="width:88px" value="20">
+        </div>
+        <div style="margin-top:10px">
+          <button class="ctrl-btn" style="width:100%;padding:9px" onclick="saveAlertCfg()">保存通知阈值</button>
+        </div>
+        <div id="alertTip" style="font-size:12px;color:#16a34a;text-align:center;margin-top:6px;min-height:16px"></div>
       </div>
-      <div class="setting-row">
-        <label style="display:flex;align-items:center;gap:6px"><input id="aLowEn" type="checkbox" style="width:16px;height:16px" checked><span>放电低于 (%)</span></label>
-        <input id="aLowSoc" class="s-input" type="number" min="1" max="99" style="width:88px" value="20">
-      </div>
-      <div style="margin-top:10px">
-        <button class="ctrl-btn" style="width:100%;padding:9px" onclick="saveAlertCfg()">保存通知阈值</button>
-      </div>
-      <div id="alertTip" style="font-size:12px;color:#16a34a;text-align:center;margin-top:6px;min-height:16px"></div>
-    </div>
+    </details>
 
-    <div class="card">
-      <div class="section-head"><div class="head-bar"></div><div class="head-title">MQTT 服务器设置</div></div>
-      <div id="mqttStat" class="mqtt-stat">状态：等待连接...</div>
-      <div class="setting-row"><span>Broker 地址</span><input id="mHost" class="s-input" placeholder="mqtt.bemfa.com"></div>
-      <div class="setting-row"><span>端口</span><input id="mPort" class="s-input" type="number" placeholder="9501 / 1883"></div>
-      <div class="setting-row"><span>Client ID (私钥)</span><input id="mCid" class="s-input" placeholder="巴法云填私钥 UID"></div>
-      <div class="setting-row"><span>用户名 (可选)</span><input id="mUser" class="s-input" placeholder="巴法云留空"></div>
-      <div class="setting-row"><span>密码 (可选)</span><input id="mPass" class="s-input" type="password" placeholder="巴法云留空"></div>
-      <div class="setting-row"><span>数据主题 (Sub)</span><input id="mSub" class="s-input" placeholder="如 bms"></div>
-      <div class="setting-row"><span>控制主题 (Pub)</span><input id="mCtrl" class="s-input" placeholder="如 bmsctrl"></div>
-      <div class="setting-row"><span>TLS 加密 (8883)</span><input id="mTls" type="checkbox" style="width:18px;height:18px"></div>
-      <div style="display:flex;gap:10px;margin-top:12px">
-        <button class="ctrl-btn" style="flex:1;padding:10px" onclick="saveMqttCfg()">保存并重新连接 MQTT</button>
+    <details class="card">
+      <summary style="cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between">
+        <span style="display:flex;align-items:center"><span class="head-bar"></span><span class="head-title">MQTT 服务器设置</span></span>
+        <span style="font-size:12px;color:#94a3b8">点击展开 ▾</span>
+      </summary>
+      <div style="margin-top:8px">
+        <div id="mqttStat" class="mqtt-stat">状态：等待连接...</div>
+        <div class="setting-row"><span>Broker 地址</span><input id="mHost" class="s-input" placeholder="mqtt.bemfa.com"></div>
+        <div class="setting-row"><span>端口</span><input id="mPort" class="s-input" type="number" placeholder="9501 / 1883"></div>
+        <div class="setting-row"><span>Client ID (私钥)</span><input id="mCid" class="s-input" placeholder="巴法云填私钥 UID"></div>
+        <div class="setting-row"><span>用户名 (可选)</span><input id="mUser" class="s-input" placeholder="巴法云留空"></div>
+        <div class="setting-row"><span>密码 (可选)</span><input id="mPass" class="s-input" type="password" placeholder="巴法云留空"></div>
+        <div class="setting-row"><span>数据主题 (Sub)</span><input id="mSub" class="s-input" placeholder="如 bms"></div>
+        <div class="setting-row"><span>控制主题 (Pub)</span><input id="mCtrl" class="s-input" placeholder="如 bmsctrl"></div>
+        <div class="setting-row"><span>TLS 加密 (8883)</span><input id="mTls" type="checkbox" style="width:18px;height:18px"></div>
+        <div style="display:flex;gap:10px;margin-top:12px">
+          <button class="ctrl-btn" style="flex:1;padding:10px" onclick="saveMqttCfg()">保存并重新连接 MQTT</button>
+        </div>
+        <div id="cfgTip" style="font-size:12px;color:#16a34a;text-align:center;margin-top:8px;min-height:16px"></div>
       </div>
-      <div id="cfgTip" style="font-size:12px;color:#16a34a;text-align:center;margin-top:8px;min-height:16px"></div>
-    </div>
+    </details>
   </div>
 
   <!-- Tab 3: BMS控制 -->
@@ -254,8 +266,24 @@
 const el = id => document.getElementById(id);
 const ctrlState = { cm: true, dm: true, bl: false };
 const historyPts = [];
+let hwH60 = null;   // 开发板下发的近 60 分钟功率点 (单位 10W)
+let hwD96 = null;   // 开发板下发的当日 08:00~24:00 功率点 (96×10分, 单位 10W)
+let chartExpanded = false;
 let lastRxMs = 0;
 let localWeatherText = localStorage.getItem('bms_weather_text') || '当地: -- °C';
+
+function toggleChartMode() {
+  chartExpanded = !chartExpanded;
+  if (el('chartTitle')) {
+    el('chartTitle').textContent = chartExpanded
+      ? '今日功率记录（08:00 ~ 24:00 · 点击收起）'
+      : '实时功率曲线（近 60 分钟 · 点击展开全天）';
+  }
+  if (window.AndroidMqtt && window.AndroidMqtt.publishCtrl) {
+    window.AndroidMqtt.publishCtrl('get_hist');
+  }
+  renderHistoryChart();
+}
 
 window.onWeatherTemp = function(text) {
   if (!text) return;
@@ -366,6 +394,9 @@ window.onMqttStatus = function(connected, msg) {
   s.textContent = '状态：' + msg;
   s.className = 'mqtt-stat ' + (connected ? 'ok' : 'err');
   if (connected) {
+    if (window.AndroidMqtt && window.AndroidMqtt.publishCtrl) {
+      setTimeout(() => window.AndroidMqtt.publishCtrl('get_hist'), 400);
+    }
     if (Date.now() - lastRxMs > 20000) {
       el('onlineBadge').textContent = '等待数据';
       el('onlineBadge').className = 'badge-online';
@@ -381,10 +412,15 @@ window.onMqttStatus = function(connected, msg) {
 window.onMqttMessage = function(topic, payload) {
   try {
     const p = JSON.parse(payload);
-    if (p && typeof p === 'object') {
-      lastRxMs = Date.now();
-      renderData(p);
+    if (!p || typeof p !== 'object') return;
+    if (p.type === 'pwhist') {
+      if (Array.isArray(p.h60)) hwH60 = p.h60;
+      if (Array.isArray(p.d96)) hwD96 = p.d96;
+      renderHistoryChart();
+      return;
     }
+    lastRxMs = Date.now();
+    renderData(p);
   } catch (e) {}
 };
 
@@ -457,35 +493,24 @@ function renderList(id, arr, emptyText, dotCls) {
 function renderHistoryChart() {
   const svg = el('histChart');
   if (!svg) return;
-  const W = 360, H = 162, padL = 56, padR = 12, padT = 10, padB = 22;
+  const W = 360, H = chartExpanded ? 190 : 162, padL = 56, padR = 12, padT = 10, padB = 22;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.style.height = `${H}px`;
   const plotW = W - padL - padR, plotH = H - padT - padB;
   const midY = padT + plotH / 2;
   const maxKw = 5.0;
-  const windowMs = 60 * 60 * 1000; // 总窗口 60 分钟，竖向每格 10 分钟（共 6 格）
-  const now = Date.now();
   const yOf = kw => {
     const c = Math.max(-maxKw, Math.min(maxKw, kw));
     return midY - (c / maxKw) * (plotH / 2);
   };
-  const xOfTs = ts => padL + ((ts - (now - windowMs)) / windowMs) * plotW;
 
   let grid = '';
-  // 左侧竖向「放电」「充电」字样
   const dsgMidY = (padT + midY) / 2;
   const chgMidY = (midY + padT + plotH) / 2;
   grid += `<text x="12" y="${(dsgMidY - 5).toFixed(1)}" text-anchor="middle" fill="#d97706" font-size="10" font-weight="700">放</text>`;
   grid += `<text x="12" y="${(dsgMidY + 8).toFixed(1)}" text-anchor="middle" fill="#d97706" font-size="10" font-weight="700">电</text>`;
   grid += `<text x="12" y="${(chgMidY - 5).toFixed(1)}" text-anchor="middle" fill="#16a34a" font-size="10" font-weight="700">充</text>`;
   grid += `<text x="12" y="${(chgMidY + 8).toFixed(1)}" text-anchor="middle" fill="#16a34a" font-size="10" font-weight="700">电</text>`;
-
-  // 竖向时间网格线（每格 10 分钟）
-  for (let m = 0; m <= 60; m += 10) {
-    const x = (padL + (m / 60) * plotW).toFixed(1);
-    const isEdge = (m === 0 || m === 60);
-    grid += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${padT + plotH}" stroke="#e2e8f0" stroke-width="${isEdge ? '1.1' : '0.9'}"${isEdge ? '' : ' stroke-dasharray="3,3"'}/>`;
-    const lbl = m === 60 ? '现在' : `-${60 - m}分`;
-    grid += `<text x="${x}" y="${H - 6}" text-anchor="${m === 0 ? 'start' : (m === 60 ? 'end' : 'middle')}" fill="#64748b" font-size="8.5">${lbl}</text>`;
-  }
 
   // 横向功率网格线（±5.0 / ±2.5 / 0.0 kW）
   [5.0, 2.5, 0.0, -2.5, -5.0].forEach(val => {
@@ -499,18 +524,67 @@ function renderHistoryChart() {
     grid += `<text x="${padL - 5}" y="${Number(y) + 3}" text-anchor="end" fill="${lblColor}" font-size="9" font-weight="${isZero ? '700' : '400'}">${lbl}</text>`;
   });
 
-  const pts = historyPts.filter(p => p.ts >= now - windowMs);
-  if (pts.length < 2) {
-    svg.innerHTML = grid + `<text x="${(padL + W - padR) / 2}" y="${midY + 4}" text-anchor="middle" fill="#94a3b8" font-size="11">等待采样数据...</text>`;
+  if (chartExpanded) {
+    // 展开模式：当日 08:00 ~ 24:00（96 点 × 10 分钟）
+    for (let h = 8; h <= 24; h += 2) {
+      const x = (padL + ((h - 8) / 16) * plotW).toFixed(1);
+      const isEdge = (h === 8 || h === 24);
+      grid += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${padT + plotH}" stroke="#e2e8f0" stroke-width="${isEdge ? '1.1' : '0.9'}"${isEdge ? '' : ' stroke-dasharray="3,3"'}/>`;
+      grid += `<text x="${x}" y="${H - 6}" text-anchor="${h === 8 ? 'start' : (h === 24 ? 'end' : 'middle')}" fill="#64748b" font-size="8.5">${h}:00</text>`;
+    }
+    const arr = Array.isArray(hwD96) ? hwD96 : [];
+    let segs = '', prev = null;
+    for (let idx = 0; idx < arr.length; idx++) {
+      const raw = arr[idx];
+      if (raw === null || raw === undefined) { prev = null; continue; }
+      const kw = Number(raw) / 100.0; // 单位 10W -> kW
+      const x = padL + (idx / 95) * plotW;
+      const y = yOf(kw);
+      if (prev) {
+        const col = ((prev.kw + kw) / 2) >= 0 ? '#f59e0b' : '#16a34a';
+        segs += `<line x1="${prev.x.toFixed(1)}" y1="${prev.y.toFixed(1)}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${col}" stroke-width="2.1" stroke-linecap="round"/>`;
+      }
+      prev = { x, y, kw };
+    }
+    svg.innerHTML = grid + (segs || `<text x="${(padL + W - padR) / 2}" y="${midY + 4}" text-anchor="middle" fill="#94a3b8" font-size="11">等待开发板历史记录...</text>`);
     return;
   }
 
-  const lastKw = Number(pts[pts.length - 1].kw || 0);
-  if (el('pwNow')) {
-    el('pwNow').textContent = `${lastKw > 0.01 ? '+' : ''}${lastKw.toFixed(1)} kW`;
-    el('pwNow').style.color = lastKw > 0.05 ? '#d97706' : (lastKw < -0.05 ? '#16a34a' : '#475569');
+  // 默认模式：近 60 分钟（每格 10 分钟），优先使用开发板 hwH60
+  for (let m = 0; m <= 60; m += 10) {
+    const x = (padL + (m / 60) * plotW).toFixed(1);
+    const isEdge = (m === 0 || m === 60);
+    grid += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${padT + plotH}" stroke="#e2e8f0" stroke-width="${isEdge ? '1.1' : '0.9'}"${isEdge ? '' : ' stroke-dasharray="3,3"'}/>`;
+    const lbl = m === 60 ? '现在' : `-${60 - m}分`;
+    grid += `<text x="${x}" y="${H - 6}" text-anchor="${m === 0 ? 'start' : (m === 60 ? 'end' : 'middle')}" fill="#64748b" font-size="8.5">${lbl}</text>`;
   }
 
+  if (Array.isArray(hwH60) && hwH60.some(v => v !== null && v !== undefined)) {
+    let segs = '', prev = null;
+    for (let idx = 0; idx < hwH60.length; idx++) {
+      const raw = hwH60[idx];
+      if (raw === null || raw === undefined) { prev = null; continue; }
+      const kw = Number(raw) / 100.0;
+      const x = padL + (idx / (hwH60.length - 1)) * plotW;
+      const y = yOf(kw);
+      if (prev) {
+        const col = ((prev.kw + kw) / 2) >= 0 ? '#f59e0b' : '#16a34a';
+        segs += `<line x1="${prev.x.toFixed(1)}" y1="${prev.y.toFixed(1)}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${col}" stroke-width="2.2" stroke-linecap="round"/>`;
+      }
+      prev = { x, y, kw };
+    }
+    svg.innerHTML = grid + segs;
+    return;
+  }
+
+  const windowMs = 60 * 60 * 1000;
+  const now = Date.now();
+  const pts = historyPts.filter(p => p.ts >= now - windowMs);
+  if (pts.length < 2) {
+    svg.innerHTML = grid + `<text x="${(padL + W - padR) / 2}" y="${midY + 4}" text-anchor="middle" fill="#94a3b8" font-size="11">等待开发板数据...</text>`;
+    return;
+  }
+  const xOfTs = ts => padL + ((ts - (now - windowMs)) / windowMs) * plotW;
   let segs = '';
   for (let i = 1; i < pts.length; i++) {
     const x1 = xOfTs(pts[i - 1].ts).toFixed(1), y1 = yOf(pts[i - 1].kw).toFixed(1);
@@ -620,6 +694,10 @@ function renderData(p) {
 
   renderMetrics(p);
   const kwNow = (Number(p.v || 0) * Number(p.i || 0)) / 1000;
+  if (el('pwNow')) {
+    el('pwNow').textContent = `${kwNow > 0.01 ? '+' : ''}${kwNow.toFixed(1)} kW`;
+    el('pwNow').style.color = kwNow > 0.05 ? '#d97706' : (kwNow < -0.05 ? '#16a34a' : '#475569');
+  }
   const nowMs = Date.now();
   historyPts.push({ kw: kwNow, ts: nowMs });
   // 保留最近 60 分钟的数据点（最多约 3600 条）
