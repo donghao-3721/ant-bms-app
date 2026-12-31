@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.Geocoder
 import android.location.Location
 import android.location.LocationManager
 import android.os.Build
@@ -109,6 +110,20 @@ class MainActivity : Activity() {
                     }
                 }
                 val text = if (lat != null && lon != null) {
+                    var place = ""
+                    try {
+                        @Suppress("DEPRECATION")
+                        val addrs = Geocoder(this@MainActivity, Locale.CHINA).getFromLocation(lat, lon, 1)
+                        if (!addrs.isNullOrEmpty()) {
+                            val a = addrs[0]
+                            place = a.subLocality?.takeIf { it.isNotBlank() }
+                                ?: a.locality?.takeIf { it.isNotBlank() }
+                                ?: a.subAdminArea?.takeIf { it.isNotBlank() }
+                                ?: a.adminArea?.takeIf { it.isNotBlank() }
+                                ?: ""
+                        }
+                    } catch (_: Exception) {}
+
                     val url = URL(
                         String.format(
                             Locale.US,
@@ -122,18 +137,35 @@ class MainActivity : Activity() {
                     }
                     val body = conn.inputStream.bufferedReader().use { it.readText() }
                     conn.disconnect()
-                    val temp = JSONObject(body).getJSONObject("current_weather").getDouble("temperature")
-                    String.format(Locale.US, "当地: %.1f °C", temp)
+                    val cw = JSONObject(body).getJSONObject("current_weather")
+                    val temp = cw.getDouble("temperature")
+                    val wCode = cw.optInt("weathercode", -1)
+                    val cond = when (wCode) {
+                        0 -> "晴"
+                        1, 2 -> "多云"
+                        3 -> "阴"
+                        45, 48 -> "雾"
+                        51, 53, 55, 56, 57 -> "毛毛雨"
+                        61, 63, 65 -> "雨"
+                        66, 67 -> "冻雨"
+                        71, 73, 75, 77 -> "雪"
+                        80, 81, 82 -> "阵雨"
+                        85, 86 -> "阵雪"
+                        95, 96, 99 -> "雷阵雨"
+                        else -> ""
+                    }
+                    val parts = listOf(place, cond, String.format(Locale.US, "%.1f°C", temp)).filter { it.isNotBlank() }
+                    parts.joinToString(" ")
                 } else {
-                    // 未授予定位权限时自动按网络 IP 查询气温
-                    val url = URL("https://wttr.in/?format=%t")
+                    // 未授予定位权限时自动按网络 IP 查询（地名 + 天气 + 气温）
+                    val url = URL("https://wttr.in/?format=%l+%C+%t&lang=zh")
                     val conn = (url.openConnection() as HttpURLConnection).apply {
                         connectTimeout = 6000
                         readTimeout = 6000
                     }
                     val body = conn.inputStream.bufferedReader().use { it.readText() }.trim()
                     conn.disconnect()
-                    if (body.contains("°")) "当地: $body" else "当地: -- °C"
+                    if (body.contains("°")) body.replace("+", "") else "当地: -- °C"
                 }
                 val js = "window.onWeatherTemp && window.onWeatherTemp(${JSONObject.quote(text)});"
                 runOnUiThread { webView.evaluateJavascript(js, null) }
