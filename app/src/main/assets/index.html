@@ -56,11 +56,11 @@
   .soc-water{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(180deg,#1b8cf5 0%,#1472d4 100%);transition:height .5s ease}
   .soc-text{position:relative;z-index:2;font-size:21px;font-weight:700;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.25)}
   .status-footer{display:flex;justify-content:space-between;margin-top:12px;padding-top:8px;border-top:1px solid #f1f5f9;font-size:12px;color:#4b5563}
-  .metric-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:2px 0}
-  .metric-item{display:flex;flex-direction:column;align-items:center;text-align:center;background:#f8fafc;border:1px solid #f1f5f9;border-radius:12px;padding:10px 6px}
-  .metric-icon{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;font-weight:700;margin-bottom:6px;box-shadow:0 2px 6px rgba(15,23,42,.12)}
-  .metric-label{font-size:11.5px;color:#64748b;margin-bottom:2px}
-  .metric-val{font-size:13.5px;font-weight:700;white-space:nowrap}
+  .metric-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;padding:0}
+  .metric-item{display:flex;flex-direction:column;align-items:center;text-align:center;background:#f8fafc;border:1px solid #f1f5f9;border-radius:10px;padding:6px 4px}
+  .metric-icon{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700;margin-bottom:3px;box-shadow:0 2px 5px rgba(15,23,42,.1)}
+  .metric-label{font-size:11px;color:#64748b;margin-bottom:1px;line-height:1.15}
+  .metric-val{font-size:12.5px;font-weight:700;white-space:nowrap;line-height:1.2}
   .temp-pill{background:#f8fafc;border:1px solid #f1f5f9;border-radius:12px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:#475569}
   .bottom-row{display:flex;gap:12px}
   .half-card{flex:1;min-width:0;min-height:110px}
@@ -96,17 +96,8 @@
   <!-- Tab 1: 实时状态 -->
   <div class="content tab-panel active" id="panel-index">
     <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px">
-      <!-- 左半部分：充放电功率仪表盘 (0~100%, 绿充/黄放) -->
-      <div style="flex:1.1;display:flex;flex-direction:column;align-items:center;border-right:1px solid #f1f5f9;padding-right:8px">
-        <svg id="pwGauge" viewBox="0 0 140 84" style="width:136px;height:80px">
-          <path d="M 16 72 A 54 54 0 0 1 124 72" fill="none" stroke="#e2e8f0" stroke-width="11" stroke-linecap="round"/>
-          <path id="pwArc" d="M 16 72 A 54 54 0 0 1 124 72" fill="none" stroke="#cbd5e1" stroke-width="11" stroke-linecap="round" stroke-dasharray="170" stroke-dashoffset="170" style="transition:stroke-dashoffset .4s ease,stroke .3s ease"/>
-          <text id="pwPct" x="70" y="54" text-anchor="middle" fill="#334155" font-size="22" font-weight="800">0%</text>
-          <text id="pwSub" x="70" y="71" text-anchor="middle" fill="#64748b" font-size="11" font-weight="600">静置 0W</text>
-          <text x="12" y="82" text-anchor="middle" fill="#94a3b8" font-size="8.5">0</text>
-          <text x="128" y="82" text-anchor="middle" fill="#94a3b8" font-size="8.5">100</text>
-        </svg>
-      </div>
+      <!-- 左半部分：充放电功率仪表盘（支持 4 种风格切换） -->
+      <div id="gaugeBox" style="flex:1.15;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:92px;border-right:1px solid #f1f5f9;padding-right:8px"></div>
       <!-- 右半部分：当地天气（默认巩义市） -->
       <div style="flex:0.95;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer" onclick="window.AndroidMqtt && window.AndroidMqtt.refreshWeather && window.AndroidMqtt.refreshWeather()">
         <div id="wIcon" style="width:46px;height:40px;display:flex;align-items:center;justify-content:center">
@@ -208,6 +199,24 @@
         <text x="180" y="79" text-anchor="middle" fill="#94a3b8" font-size="12">等待采样数据...</text>
       </svg>
     </div>
+
+    <details class="card">
+      <summary style="cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between">
+        <span style="display:flex;align-items:center"><span class="head-bar"></span><span class="head-title">功率仪表盘风格设置</span></span>
+        <span style="font-size:12px;color:#94a3b8">点击展开 ▾</span>
+      </summary>
+      <div style="margin-top:8px">
+        <div class="setting-row">
+          <span>选择风格</span>
+          <select id="gaugeStyleSel" class="s-input" style="width:150px" onchange="saveGaugeStyle(this.value)">
+            <option value="ring">环形进度仪表</option>
+            <option value="dial">指针汽车表盘</option>
+            <option value="bar">横条能量柱</option>
+            <option value="capsule">极简数字卡片</option>
+          </select>
+        </div>
+      </div>
+    </details>
 
     <details class="card">
       <summary style="cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between">
@@ -405,12 +414,125 @@ function saveRefreshCfg() {
   if (t) { t.textContent = `已切换为：${rLabel}`; setTimeout(() => { t.textContent = ''; }, 2000); }
 }
 
+const TAB_ORDER = [
+  ['index', 'ANT BMS'],
+  ['settings', '参数设置'],
+  ['control', 'BMS控制']
+];
+let curTabIdx = 0;
+
 function switchTab(key, title, node) {
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.tab-item').forEach(t => t.classList.remove('active'));
   el('panel-' + key).classList.add('active');
-  node.classList.add('active');
+  if (node) node.classList.add('active');
   el('navTitle').textContent = title;
+  const idx = TAB_ORDER.findIndex(x => x[0] === key);
+  if (idx >= 0) curTabIdx = idx;
+}
+
+// 左右滑动切换底部三个板块
+(function initSwipe() {
+  let sx = 0, sy = 0, active = false;
+  document.addEventListener('touchstart', e => {
+    const tag = (e.target && e.target.tagName) || '';
+    if (/INPUT|SELECT|TEXTAREA|BUTTON|SVG|PATH|LINE|TEXT|CIRCLE/.test(tag)) { active = false; return; }
+    if (e.touches && e.touches.length === 1) {
+      sx = e.touches[0].clientX;
+      sy = e.touches[0].clientY;
+      active = true;
+    }
+  }, { passive: true });
+  document.addEventListener('touchend', e => {
+    if (!active || !e.changedTouches || !e.changedTouches.length) return;
+    active = false;
+    const dx = e.changedTouches[0].clientX - sx;
+    const dy = e.changedTouches[0].clientY - sy;
+    if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      const nextIdx = dx < 0 ? curTabIdx + 1 : curTabIdx - 1;
+      if (nextIdx >= 0 && nextIdx < TAB_ORDER.length) {
+        const [k, title] = TAB_ORDER[nextIdx];
+        const items = document.querySelectorAll('.tabbar .tab-item');
+        switchTab(k, title, items[nextIdx]);
+      }
+    }
+  }, { passive: true });
+})();
+
+let gaugeStyle = localStorage.getItem('bms_gauge_style') || 'ring';
+let lastGaugeState = { pct: 0, iVal: 0, absW: 0 };
+
+function saveGaugeStyle(val) {
+  gaugeStyle = val || 'ring';
+  localStorage.setItem('bms_gauge_style', gaugeStyle);
+  renderGauge(lastGaugeState.pct, lastGaugeState.iVal, lastGaugeState.absW);
+}
+
+function renderGauge(pct, iVal, absW) {
+  lastGaugeState = { pct, iVal, absW };
+  const box = el('gaugeBox');
+  if (!box) return;
+  const isChg = iVal < -0.1, isDsg = iVal > 0.1;
+  const col = isChg ? '#16a34a' : (isDsg ? '#f59e0b' : '#94a3b8');
+  const txtCol = isChg ? '#15803d' : (isDsg ? '#b45309' : '#334155');
+  const stateTxt = isChg ? '充电' : (isDsg ? '放电' : '静置');
+  const pTxt = absW >= 1000 ? `${(absW / 1000).toFixed(2)}kW` : `${absW}W`;
+
+  if (gaugeStyle === 'dial') {
+    // 汽车指针半圆表盘
+    const deg = -90 + (pct / 100) * 180;
+    let ticks = '';
+    for (let t = 0; t <= 10; t++) {
+      const a = (-180 + t * 18) * Math.PI / 180;
+      const r1 = 44, r2 = (t % 2 === 0) ? 51 : 47;
+      ticks += `<line x1="${(70 + r1 * Math.cos(a)).toFixed(1)}" y1="${(68 + r1 * Math.sin(a)).toFixed(1)}" x2="${(70 + r2 * Math.cos(a)).toFixed(1)}" y2="${(68 + r2 * Math.sin(a)).toFixed(1)}" stroke="#94a3b8" stroke-width="${t % 2 === 0 ? '2' : '1.2'}"/>`;
+    }
+    box.innerHTML = `<svg viewBox="0 0 140 86" style="width:142px;height:84px">
+      <path d="M 18 68 A 52 52 0 0 1 122 68" fill="none" stroke="#e2e8f0" stroke-width="8" stroke-linecap="round"/>
+      ${ticks}
+      <g transform="rotate(${deg.toFixed(1)} 70 68)">
+        <line x1="70" y1="68" x2="70" y2="22" stroke="${col}" stroke-width="3.2" stroke-linecap="round"/>
+      </g>
+      <circle cx="70" cy="68" r="5" fill="${col}"/>
+      <text x="70" y="83" text-anchor="middle" fill="${txtCol}" font-size="11.5" font-weight="700">${stateTxt} ${pTxt} (${pct}%)</text>
+    </svg>`;
+  } else if (gaugeStyle === 'bar') {
+    // 横条能量柱
+    box.innerHTML = `<div style="width:100%;padding:0 6px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px">
+        <span style="font-size:24px;font-weight:800;color:${txtCol}">${pct}%</span>
+        <span style="font-size:12px;font-weight:700;color:${txtCol}">${stateTxt}</span>
+      </div>
+      <div style="width:100%;height:14px;background:#e2e8f0;border-radius:99px;overflow:hidden">
+        <div style="width:${pct}%;height:100%;background:${col};border-radius:99px;transition:width .4s ease"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:11px;color:#64748b;margin-top:5px">
+        <span>0%</span><b style="color:${txtCol}">${pTxt}</b><span>100%</span>
+      </div>
+    </div>`;
+  } else if (gaugeStyle === 'capsule') {
+    // 极简数字卡片
+    const bg = isChg ? '#dcfce7' : (isDsg ? '#fef3c7' : '#f1f5f9');
+    box.innerHTML = `<div style="width:100%;padding:8px 10px;background:${bg};border-radius:14px;text-align:center">
+      <div style="font-size:11px;font-weight:700;color:${txtCol}">${stateTxt}功率 · ${pct}%</div>
+      <div style="font-size:26px;font-weight:800;color:${txtCol};line-height:1.25;margin:2px 0">${pTxt}</div>
+      <div style="width:100%;height:5px;background:rgba(255,255,255,.7);border-radius:99px;overflow:hidden">
+        <div style="width:${pct}%;height:100%;background:${col};border-radius:99px;transition:width .4s ease"></div>
+      </div>
+    </div>`;
+  } else {
+    // 默认：环形进度仪表
+    const C = 2 * Math.PI * 34;
+    const off = C * (1 - pct / 100);
+    box.innerHTML = `<svg viewBox="0 0 92 92" style="width:88px;height:88px">
+      <circle cx="46" cy="46" r="34" fill="none" stroke="#e2e8f0" stroke-width="9"/>
+      <circle cx="46" cy="46" r="34" fill="none" stroke="${col}" stroke-width="9" stroke-linecap="round"
+        stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}"
+        transform="rotate(-90 46 46)" style="transition:stroke-dashoffset .4s ease,stroke .3s ease"/>
+      <text x="46" y="44" text-anchor="middle" fill="${txtCol}" font-size="18" font-weight="800">${pct}%</text>
+      <text x="46" y="59" text-anchor="middle" fill="${txtCol}" font-size="9.5" font-weight="700">${stateTxt} ${pTxt}</text>
+    </svg>`;
+  }
 }
 
 function loadMqttCfg() {
@@ -665,21 +787,7 @@ function renderData(p) {
   const iVal = Number(p.i || 0);
   const absW = Math.round(Math.abs(Number(p.v || 0) * iVal));
   const pct = Math.max(0, Math.min(100, Math.round((absW / 5000) * 100)));
-  const arcLen = 170;
-  const arc = el('pwArc');
-  if (arc) {
-    arc.setAttribute('stroke-dashoffset', String(arcLen * (1 - pct / 100)));
-    arc.setAttribute('stroke', iVal < -0.1 ? '#16a34a' : (iVal > 0.1 ? '#f59e0b' : '#cbd5e1'));
-  }
-  if (el('pwPct')) {
-    el('pwPct').textContent = `${pct}%`;
-    el('pwPct').setAttribute('fill', iVal < -0.1 ? '#15803d' : (iVal > 0.1 ? '#b45309' : '#334155'));
-  }
-  if (el('pwSub')) {
-    const pTxt = absW >= 1000 ? `${(absW / 1000).toFixed(2)}kW` : `${absW}W`;
-    el('pwSub').textContent = iVal < -0.1 ? `充电 ${pTxt}` : (iVal > 0.1 ? `放电 ${pTxt}` : '静置 0W');
-    el('pwSub').setAttribute('fill', iVal < -0.1 ? '#16a34a' : (iVal > 0.1 ? '#d97706' : '#64748b'));
-  }
+  renderGauge(pct, iVal, absW);
 
   const soc = Math.max(0, Math.min(100, Number(p.soc || 0)));
   el('socWater').style.height = soc + '%';
@@ -833,6 +941,8 @@ function saveAlertCfg() {
 }
 
 renderMetrics({});
+if (el('gaugeStyleSel')) el('gaugeStyleSel').value = gaugeStyle;
+renderGauge(0, 0, 0);
 try {
   const cachedW = JSON.parse(localStorage.getItem('bms_weather_obj') || 'null');
   if (cachedW) renderWeather(cachedW);
