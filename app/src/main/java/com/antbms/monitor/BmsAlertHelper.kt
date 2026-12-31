@@ -101,6 +101,10 @@ object BmsAlertHelper {
                 currText,
                 stateColor
             )
+            BmsStatusWidgetProvider.saveAndRefresh(
+                context.applicationContext,
+                socInt, i, v
+            )
 
             checkBatteryAlerts(context.applicationContext, socInt, v, i)
         } catch (_: Exception) {}

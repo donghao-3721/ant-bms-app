@@ -40,5 +40,17 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/bms_widget_info" />
         </receiver>
+
+        <receiver
+            android:name=".BmsStatusWidgetProvider"
+            android:exported="true"
+            android:label="电池状态">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/bms_status_widget_info" />
+        </receiver>
     </application>
 </manifest>

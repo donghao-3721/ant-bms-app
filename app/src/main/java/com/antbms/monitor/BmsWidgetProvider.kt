@@ -61,6 +61,7 @@ class BmsWidgetProvider : AppWidgetProvider() {
                 .apply()
             scheduleNext(context)
             refreshAll(context)
+            BmsStatusWidgetProvider.refreshAll(context)
         }
 
         fun scheduleNext(context: Context) {
