@@ -258,5 +258,28 @@ class MainActivity : Activity() {
         fun refreshWeather() {
             fetchLocalWeather()
         }
+
+        @JavascriptInterface
+        fun getWidgetConfig(): String {
+            return JSONObject().apply {
+                put("refreshMin", BmsWidgetProvider.getRefreshMinutes(applicationContext))
+                put("style", BmsWidgetProvider.getWidgetStyle(applicationContext))
+            }.toString()
+        }
+
+        @JavascriptInterface
+        fun saveWidgetConfig(jsonStr: String): Boolean {
+            return try {
+                val o = JSONObject(jsonStr)
+                BmsWidgetProvider.saveWidgetSettings(
+                    applicationContext,
+                    o.optInt("refreshMin", 10),
+                    o.optString("style", "classic")
+                )
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
     }
 }

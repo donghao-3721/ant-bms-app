@@ -42,7 +42,26 @@ class BmsWidgetProvider : AppWidgetProvider() {
     companion object {
         private const val PREF_NAME = "ant_bms_widget"
         const val ACTION_REFRESH = "com.antbms.monitor.ACTION_REFRESH"
-        private const val INTERVAL_MS = 10L * 60L * 1000L // 每 10 分钟后台拉取一次
+
+        fun getRefreshMinutes(context: Context): Int =
+            context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .getInt("refresh_min", 10).coerceIn(1, 120)
+
+        fun getWidgetStyle(context: Context): String =
+            context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .getString("style", "classic") ?: "classic"
+
+        fun saveWidgetSettings(context: Context, refreshMin: Int, style: String) {
+            val safeMin = refreshMin.coerceIn(1, 120)
+            val safeStyle = if (style in listOf("classic", "light", "emerald", "orange")) style else "classic"
+            context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putInt("refresh_min", safeMin)
+                .putString("style", safeStyle)
+                .apply()
+            scheduleNext(context)
+            refreshAll(context)
+        }
 
         fun scheduleNext(context: Context) {
             val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -53,7 +72,8 @@ class BmsWidgetProvider : AppWidgetProvider() {
                 context, 2001, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val triggerAt = System.currentTimeMillis() + INTERVAL_MS
+            val intervalMs = getRefreshMinutes(context).toLong() * 60L * 1000L
+            val triggerAt = System.currentTimeMillis() + intervalMs
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
@@ -120,11 +140,45 @@ class BmsWidgetProvider : AppWidgetProvider() {
 
         private fun updateOne(context: Context, mgr: AppWidgetManager, id: Int) {
             val sp = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            val style = sp.getString("style", "classic") ?: "classic"
             val views = RemoteViews(context.packageName, R.layout.bms_widget)
+
+            val bgRes = when (style) {
+                "light"   -> R.drawable.widget_bg_light
+                "emerald" -> R.drawable.widget_bg_emerald
+                "orange"  -> R.drawable.widget_bg_orange
+                else      -> R.drawable.widget_bg
+            }
+            val socColor = when (style) {
+                "light"   -> 0xFF15803D.toInt()
+                "emerald" -> 0xFFFFFFFF.toInt()
+                "orange"  -> 0xFFFBBF24.toInt()
+                else      -> 0xFF4ADE80.toInt()
+            }
+            val currColor = when (style) {
+                "light"   -> 0xFF0F172A.toInt()
+                "emerald" -> 0xFFECFDF5.toInt()
+                "orange"  -> 0xFFFEF3C7.toInt()
+                else      -> 0xFFCBD5E1.toInt()
+            }
+            val rawStateColor = sp.getInt("stateColor", 0xFFE2E8F0.toInt())
+            val stateColor = if (style == "light") {
+                when (rawStateColor) {
+                    0xFF4ADE80.toInt() -> 0xFF15803D.toInt()
+                    0xFFFBBF24.toInt() -> 0xFFB45309.toInt()
+                    else               -> 0xFF334155.toInt()
+                }
+            } else {
+                rawStateColor
+            }
+
+            views.setInt(R.id.widget_root, "setBackgroundResource", bgRes)
             views.setTextViewText(R.id.w_soc, sp.getString("soc", "--%"))
+            views.setTextColor(R.id.w_soc, socColor)
             views.setTextViewText(R.id.w_state, sp.getString("state", "静置中"))
-            views.setTextViewText(R.id.w_curr, sp.getString("curr", "0.0A"))
-            views.setTextColor(R.id.w_state, sp.getInt("stateColor", 0xFFE2E8F0.toInt()))
+            views.setTextColor(R.id.w_state, stateColor)
+            views.setTextViewText(R.id.w_curr, sp.getString("curr", "0W"))
+            views.setTextColor(R.id.w_curr, currColor)
 
             val intent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP

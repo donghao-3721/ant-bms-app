@@ -223,6 +223,38 @@
 
     <details class="card">
       <summary style="cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between">
+        <span style="display:flex;align-items:center"><span class="head-bar"></span><span class="head-title">桌面卡片设置</span></span>
+        <span style="font-size:12px;color:#94a3b8">点击展开 ▾</span>
+      </summary>
+      <div style="margin-top:8px">
+        <div class="setting-row">
+          <span>后台刷新频率</span>
+          <select id="wRefreshMin" class="s-input" style="width:130px">
+            <option value="5">每 5 分钟</option>
+            <option value="10" selected>每 10 分钟</option>
+            <option value="20">每 20 分钟</option>
+            <option value="30">每 30 分钟</option>
+            <option value="60">每 60 分钟</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <span>卡片样式</span>
+          <select id="wStyleSel" class="s-input" style="width:130px">
+            <option value="classic">深色科技</option>
+            <option value="light">极简浅白</option>
+            <option value="emerald">翡翠渐变</option>
+            <option value="orange">活力琥珀</option>
+          </select>
+        </div>
+        <div style="margin-top:10px">
+          <button class="ctrl-btn" style="width:100%;padding:9px" onclick="saveWidgetCfg()">保存并立即刷新卡片</button>
+        </div>
+        <div id="widgetTip" style="font-size:12px;color:#16a34a;text-align:center;margin-top:6px;min-height:16px"></div>
+      </div>
+    </details>
+
+    <details class="card">
+      <summary style="cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between">
         <span style="display:flex;align-items:center"><span class="head-bar"></span><span class="head-title">电量通知提醒设置</span></span>
         <span style="font-size:12px;color:#94a3b8">点击展开 ▾</span>
       </summary>
@@ -965,6 +997,34 @@ function saveAlertCfg() {
   setTimeout(() => { el('alertTip').textContent = ''; }, 2200);
 }
 
+function loadWidgetCfg() {
+  let w = { refreshMin: 10, style: 'classic' };
+  try {
+    if (window.AndroidMqtt && window.AndroidMqtt.getWidgetConfig) {
+      w = Object.assign(w, JSON.parse(window.AndroidMqtt.getWidgetConfig()));
+    } else {
+      w = Object.assign(w, JSON.parse(localStorage.getItem('bms_widget_cfg') || '{}'));
+    }
+  } catch (e) {}
+  if (el('wRefreshMin')) el('wRefreshMin').value = String(w.refreshMin || 10);
+  if (el('wStyleSel')) el('wStyleSel').value = w.style || 'classic';
+}
+
+function saveWidgetCfg() {
+  const w = {
+    refreshMin: parseInt(el('wRefreshMin').value, 10) || 10,
+    style: el('wStyleSel').value || 'classic'
+  };
+  if (window.AndroidMqtt && window.AndroidMqtt.saveWidgetConfig) {
+    const ok = window.AndroidMqtt.saveWidgetConfig(JSON.stringify(w));
+    el('widgetTip').textContent = ok ? `已生效！每 ${w.refreshMin} 分钟后台刷新` : '保存失败';
+  } else {
+    localStorage.setItem('bms_widget_cfg', JSON.stringify(w));
+    el('widgetTip').textContent = '已在预览模式保存桌面卡片设置';
+  }
+  setTimeout(() => { el('widgetTip').textContent = ''; }, 2400);
+}
+
 renderMetrics({});
 if (el('gaugeStyleSel')) el('gaugeStyleSel').value = gaugeStyle;
 renderGauge(0, 0, 0);
@@ -974,6 +1034,7 @@ try {
 } catch (e) {}
 loadMqttCfg();
 loadAlertCfg();
+loadWidgetCfg();
 if (window.AndroidMqtt && window.AndroidMqtt.getAppVersion && el('appVer')) {
   el('appVer').textContent = window.AndroidMqtt.getAppVersion();
 }
