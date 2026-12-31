@@ -5,14 +5,21 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Locale
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
@@ -48,20 +55,90 @@ class MainActivity : Activity() {
             }
         )
 
+        val perms = mutableListOf<String>()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 100)
+            perms.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            perms.add(Manifest.permission.ACCESS_COARSE_LOCATION)
+        }
+        if (perms.isNotEmpty()) {
+            requestPermissions(perms.toTypedArray(), 100)
         }
 
         BmsWidgetProvider.scheduleNext(applicationContext)
         webView.loadUrl("file:///android_asset/index.html")
         mqttClient.start(loadConfig())
+        startWeatherLoop()
+    }
+
+    private val weatherHandler = Handler(Looper.getMainLooper())
+    private val weatherRunnable = object : Runnable {
+        override fun run() {
+            fetchLocalWeather()
+            weatherHandler.postDelayed(this, 15L * 60L * 1000L) // 每 15 分钟更新一次当地气温
+        }
+    }
+
+    private fun startWeatherLoop() {
+        weatherHandler.postDelayed(weatherRunnable, 1500L)
     }
 
     override fun onDestroy() {
+        weatherHandler.removeCallbacks(weatherRunnable)
         mqttClient.stop()
         super.onDestroy()
+    }
+
+    private fun fetchLocalWeather() {
+        Thread {
+            try {
+                var lat: Double? = null
+                var lon: Double? = null
+                if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                    checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                ) {
+                    val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+                    val loc: Location? = lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+                        ?: lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+                    if (loc != null) {
+                        lat = loc.latitude
+                        lon = loc.longitude
+                    }
+                }
+                val text = if (lat != null && lon != null) {
+                    val url = URL(
+                        String.format(
+                            Locale.US,
+                            "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&current_weather=true",
+                            lat, lon
+                        )
+                    )
+                    val conn = (url.openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 6000
+                        readTimeout = 6000
+                    }
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                    conn.disconnect()
+                    val temp = JSONObject(body).getJSONObject("current_weather").getDouble("temperature")
+                    String.format(Locale.US, "当地: %.1f °C", temp)
+                } else {
+                    // 未授予定位权限时自动按网络 IP 查询气温
+                    val url = URL("https://wttr.in/?format=%t")
+                    val conn = (url.openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 6000
+                        readTimeout = 6000
+                    }
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }.trim()
+                    conn.disconnect()
+                    if (body.contains("°")) "当地: $body" else "当地: -- °C"
+                }
+                val js = "window.onWeatherTemp && window.onWeatherTemp(${JSONObject.quote(text)});"
+                runOnUiThread { webView.evaluateJavascript(js, null) }
+            } catch (_: Exception) {}
+        }.apply { isDaemon = true; start() }
     }
 
     private fun loadConfig(): MqttConfig = MqttConfig(
@@ -151,6 +228,11 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun saveAlertConfig(jsonStr: String): Boolean {
             return BmsAlertHelper.saveAlertConfig(applicationContext, jsonStr)
+        }
+
+        @JavascriptInterface
+        fun refreshWeather() {
+            fetchLocalWeather()
         }
     }
 }

@@ -129,7 +129,26 @@
       </div>
       <div class="status-footer">
         <span id="fTemp">MOS: -- | 均衡: --</span>
-        <span id="fAge">更新: --</span>
+        <span id="fAge" style="color:#0b88f5;font-weight:600" onclick="window.AndroidMqtt && window.AndroidMqtt.refreshWeather && window.AndroidMqtt.refreshWeather()">当地: -- °C</span>
+      </div>
+    </div>
+
+    <!-- 今日充放电统计（位于九宫格上方） -->
+    <div class="card" style="padding:12px 14px">
+      <div class="section-head" style="margin-bottom:8px"><div class="head-bar"></div><div class="head-title">今日充放电统计</div></div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+        <div class="metric-item" style="padding:8px 4px">
+          <div class="metric-label">今日充电</div>
+          <div class="metric-val" id="dChgKwh" style="color:#16a34a">0.0 度</div>
+        </div>
+        <div class="metric-item" style="padding:8px 4px">
+          <div class="metric-label">今日放电</div>
+          <div class="metric-val" id="dDsgKwh" style="color:#d97706">0.0 度</div>
+        </div>
+        <div class="metric-item" style="padding:8px 4px">
+          <div class="metric-label">今日循环</div>
+          <div class="metric-val" id="dTodayCyc" style="color:#0284c7">0.0 次</div>
+        </div>
       </div>
     </div>
 
@@ -251,6 +270,50 @@ const historyPts = [];
 let lastRxMs = 0;
 let lastRenderMs = 0;
 let refreshSec = Number(localStorage.getItem('bms_refresh_sec') ?? '1');
+let localWeatherText = localStorage.getItem('bms_weather_text') || '当地: -- °C';
+
+window.onWeatherTemp = function(text) {
+  if (!text) return;
+  localWeatherText = text;
+  localStorage.setItem('bms_weather_text', text);
+  if (el('fAge')) el('fAge').textContent = text;
+};
+
+function todayKey() {
+  const d = new Date();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+function updateDailyStats(p) {
+  const key = todayKey();
+  let st = null;
+  try { st = JSON.parse(localStorage.getItem('bms_daily_stats') || 'null'); } catch (e) {}
+  if (!st || st.day !== key) {
+    st = { day: key, chgKwh: 0, dsgKwh: 0, baseCy: Number(p.cy || 0), lastTs: Date.now() };
+  }
+  const now = Date.now();
+  const dtSec = (now - (st.lastTs || now)) / 1000;
+  st.lastTs = now;
+  const v = Number(p.v || 0), i = Number(p.i || 0);
+  if (dtSec > 0 && dtSec <= 60) {
+    const kwh = Math.abs(v * i) * (dtSec / 3600) / 1000;
+    if (i < -0.1) st.chgKwh += kwh;
+    else if (i > 0.1) st.dsgKwh += kwh;
+  }
+  const cy = Number(p.cy || 0);
+  if (cy > 0 && (st.baseCy === 0 || cy < st.baseCy)) st.baseCy = cy;
+  localStorage.setItem('bms_daily_stats', JSON.stringify(st));
+
+  const ca = Number(p.ca || 100);
+  const deltaCy = cy >= st.baseCy ? (cy - st.baseCy) : 0;
+  const todayCycles = ca > 0 ? (deltaCy / ca / 2) : 0;
+
+  if (el('dChgKwh')) el('dChgKwh').textContent = `${st.chgKwh.toFixed(1)} 度`;
+  if (el('dDsgKwh')) el('dDsgKwh').textContent = `${st.dsgKwh.toFixed(1)} 度`;
+  if (el('dTodayCyc')) el('dTodayCyc').textContent = `${todayCycles.toFixed(1)} 次`;
+}
 
 function saveRefreshCfg() {
   refreshSec = Number(el('mRefresh').value) || 0;
@@ -477,8 +540,8 @@ function renderData(p) {
   if (el('tEsp')) el('tEsp').textContent = fmtT(p.et);
   el('tMos').style.color = (p.tm !== undefined && Number(p.tm) >= 60) ? '#ef4444' : '#0b88f5';
   el('fTemp').textContent = `MOS: ${tm} | 均衡: ${tb}`;
-  const rLabel = refreshSec <= 0 ? '实时' : `${refreshSec}s`;
-  el('fAge').textContent = `${new Date().toLocaleTimeString('zh-CN', { hour12: false })} (${rLabel})`;
+  if (el('fAge')) el('fAge').textContent = localWeatherText;
+  updateDailyStats(p);
 
   renderMetrics(p);
   historyPts.push({ v: p.v || 0, i: p.i || 0 });
@@ -556,6 +619,7 @@ function saveAlertCfg() {
 }
 
 renderMetrics({});
+if (el('fAge')) el('fAge').textContent = localWeatherText;
 loadMqttCfg();
 loadAlertCfg();
 if (window.AndroidMqtt && window.AndroidMqtt.getAppVersion && el('appVer')) {
