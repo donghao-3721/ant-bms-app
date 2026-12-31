@@ -150,6 +150,7 @@
           <div class="metric-val" id="dTodayCyc" style="color:#0284c7">0.0 次</div>
         </div>
       </div>
+      <div id="etaBar" style="margin-top:8px;padding:7px 10px;background:#f8fafc;border:1px solid #f1f5f9;border-radius:10px;font-size:12.5px;color:#64748b;text-align:center">当前静置，充放电后自动预估</div>
     </div>
 
     <div class="card">
@@ -553,6 +554,46 @@ function renderData(p) {
   el('fTemp').textContent = `MOS: ${tm} | 均衡: ${tb}`;
   if (el('fAge')) el('fAge').textContent = localWeatherText;
   updateDailyStats(p);
+
+  // 根据当前功率和 SOC 预估充满 / 放空时间
+  const etaEl = el('etaBar');
+  if (etaEl) {
+    const pw = Math.abs(Number(p.v || 0) * cur);
+    const caVal = Number(p.ca || 100);
+    const vVal = Number(p.v || 0);
+    const packWh = caVal * vVal;
+    const fmtEta = hrs => {
+      if (!isFinite(hrs) || hrs <= 0) return '--';
+      if (hrs > 99) return '>99 小时';
+      const totalMin = Math.round(hrs * 60);
+      const h = Math.floor(totalMin / 60), m = totalMin % 60;
+      const done = new Date(Date.now() + totalMin * 60000);
+      const clock = `${String(done.getHours()).padStart(2, '0')}:${String(done.getMinutes()).padStart(2, '0')}`;
+      return (h > 0 ? `${h}小时${m}分` : `${m}分钟`) + `（约 ${clock}）`;
+    };
+    if (cur < -0.1 && pw > 1 && packWh > 0) {
+      if (soc >= 100) {
+        etaEl.textContent = '已充满（100%）';
+        etaEl.style.color = '#16a34a';
+      } else {
+        const hrs = (packWh * (100 - soc) / 100) / pw;
+        etaEl.textContent = `预计充满：${fmtEta(hrs)}`;
+        etaEl.style.color = '#16a34a';
+      }
+    } else if (cur > 0.1 && pw > 1 && packWh > 0) {
+      if (soc <= 0) {
+        etaEl.textContent = '电量已耗尽（0%）';
+        etaEl.style.color = '#ef4444';
+      } else {
+        const hrs = (packWh * soc / 100) / pw;
+        etaEl.textContent = `预计放空：${fmtEta(hrs)}`;
+        etaEl.style.color = '#d97706';
+      }
+    } else {
+      etaEl.textContent = '当前静置，充放电后自动预估';
+      etaEl.style.color = '#64748b';
+    }
+  }
 
   renderMetrics(p);
   const kwNow = (Number(p.v || 0) * Number(p.i || 0)) / 1000;
