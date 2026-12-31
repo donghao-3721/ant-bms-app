@@ -18,11 +18,11 @@
         android:layout_height="wrap_content"
         android:text="--%"
         android:textColor="#4ADE80"
-        android:textSize="34sp"
+        android:textSize="38sp"
         android:textStyle="bold"
         android:singleLine="true" />
 
-    <!-- 右侧：两行小字（状态 + 电流） -->
+    <!-- 右侧：两行大字（状态 + 功率） -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
@@ -36,7 +36,7 @@
             android:layout_height="wrap_content"
             android:text="静置中"
             android:textColor="#E2E8F0"
-            android:textSize="13.5sp"
+            android:textSize="15.5sp"
             android:textStyle="bold"
             android:singleLine="true" />
 
@@ -45,9 +45,10 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:text="0.0A"
+            android:text="0W"
             android:textColor="#CBD5E1"
-            android:textSize="13.5sp"
+            android:textSize="15.5sp"
+            android:textStyle="bold"
             android:singleLine="true" />
     </LinearLayout>
 </LinearLayout>

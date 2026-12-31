@@ -95,16 +95,28 @@
 
   <!-- Tab 1: 实时状态 -->
   <div class="content tab-panel active" id="panel-index">
-    <div class="card info-card">
-      <div class="info-left">
-        <div class="info-row"><span class="info-label">设备名称：</span><span class="info-value" id="dName">--</span></div>
-        <div class="info-row"><span class="info-label">运行时间：</span><span class="info-value" id="dUp">--</span></div>
-        <div class="info-row"><span class="info-label">软件版本：</span><span class="info-value" id="dSw">--</span></div>
-        <div class="info-row"><span class="info-label">硬件版本：</span><span class="info-value" id="dHw">--</span></div>
-        <div class="info-row"><span class="info-label" id="dPwLabel">当前功率：</span><span class="info-value" id="dPw" style="font-weight:700">--</span></div>
+    <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px">
+      <!-- 左半部分：充放电功率仪表盘 (0~100%, 绿充/黄放) -->
+      <div style="flex:1.1;display:flex;flex-direction:column;align-items:center;border-right:1px solid #f1f5f9;padding-right:8px">
+        <svg id="pwGauge" viewBox="0 0 140 84" style="width:136px;height:80px">
+          <path d="M 16 72 A 54 54 0 0 1 124 72" fill="none" stroke="#e2e8f0" stroke-width="11" stroke-linecap="round"/>
+          <path id="pwArc" d="M 16 72 A 54 54 0 0 1 124 72" fill="none" stroke="#cbd5e1" stroke-width="11" stroke-linecap="round" stroke-dasharray="170" stroke-dashoffset="170" style="transition:stroke-dashoffset .4s ease,stroke .3s ease"/>
+          <text id="pwPct" x="70" y="54" text-anchor="middle" fill="#334155" font-size="22" font-weight="800">0%</text>
+          <text id="pwSub" x="70" y="71" text-anchor="middle" fill="#64748b" font-size="11" font-weight="600">静置 0W</text>
+          <text x="12" y="82" text-anchor="middle" fill="#94a3b8" font-size="8.5">0</text>
+          <text x="128" y="82" text-anchor="middle" fill="#94a3b8" font-size="8.5">100</text>
+        </svg>
       </div>
-      <div class="info-right">
-        <div class="badge-circle" id="dCount">0</div>
+      <!-- 右半部分：当地天气（默认巩义市） -->
+      <div style="flex:0.95;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer" onclick="window.AndroidMqtt && window.AndroidMqtt.refreshWeather && window.AndroidMqtt.refreshWeather()">
+        <div id="wIcon" style="width:46px;height:40px;display:flex;align-items:center;justify-content:center">
+          <svg width="42" height="42" viewBox="0 0 48 48"><circle cx="24" cy="24" r="10" fill="#fbbf24"/></svg>
+        </div>
+        <div style="display:flex;align-items:baseline;gap:4px">
+          <span id="wTemp" style="font-size:21px;font-weight:800;color:#0f172a">--°C</span>
+          <span id="wCond" style="font-size:12px;font-weight:600;color:#475569">--</span>
+        </div>
+        <div id="wPlace" style="font-size:11.5px;color:#64748b">巩义市</div>
       </div>
     </div>
 
@@ -127,9 +139,8 @@
           <div class="soc-text" id="socText">--%</div>
         </div>
       </div>
-      <div class="status-footer">
-        <span id="fTemp">MOS: -- | 均衡: --</span>
-        <span id="fAge" style="color:#0b88f5;font-weight:600;max-width:56%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right" onclick="window.AndroidMqtt && window.AndroidMqtt.refreshWeather && window.AndroidMqtt.refreshWeather()">当地: -- °C</span>
+      <div class="status-footer" style="flex-wrap:wrap;gap:6px;justify-content:space-between">
+        <span id="fTemp" style="width:100%;text-align:center;font-size:12px;color:#475569">MOS: -- | 均衡: -- | 线1: -- | 线2: --</span>
       </div>
     </div>
 
@@ -285,11 +296,61 @@ function toggleChartMode() {
   renderHistoryChart();
 }
 
+window.onWeatherData = function(w) {
+  if (!w || typeof w !== 'object') return;
+  localStorage.setItem('bms_weather_obj', JSON.stringify(w));
+  renderWeather(w);
+};
+
+function renderWeather(w) {
+  if (!w) return;
+  if (el('wPlace')) el('wPlace').textContent = w.place || '巩义市';
+  if (el('wCond')) el('wCond').textContent = w.cond || '--';
+  if (el('wTemp')) el('wTemp').textContent = (w.temp !== undefined && w.temp !== null) ? `${w.temp}°C` : '--°C';
+  const code = Number(w.code ?? 0);
+  const iconEl = el('wIcon');
+  if (!iconEl) return;
+  if (code === 0) {
+    // 晴：金色太阳
+    iconEl.innerHTML = `<svg width="42" height="42" viewBox="0 0 48 48">
+      <circle cx="24" cy="24" r="9.5" fill="#fbbf24" stroke="#f59e0b" stroke-width="1.5"/>
+      <g stroke="#f59e0b" stroke-width="2.6" stroke-linecap="round">
+        <line x1="24" y1="5" x2="24" y2="10"/><line x1="24" y1="38" x2="24" y2="43"/>
+        <line x1="5" y1="24" x2="10" y2="24"/><line x1="38" y1="24" x2="43" y2="24"/>
+        <line x1="10.5" y1="10.5" x2="14" y2="14"/><line x1="34" y1="34" x2="37.5" y2="37.5"/>
+        <line x1="37.5" y1="10.5" x2="34" y2="14"/><line x1="14" y1="34" x2="10.5" y2="37.5"/>
+      </g></svg>`;
+  } else if (code === 1 || code === 2) {
+    // 多云：太阳 + 白云
+    iconEl.innerHTML = `<svg width="44" height="40" viewBox="0 0 48 44">
+      <circle cx="19" cy="17" r="7.5" fill="#fbbf24"/>
+      <path d="M16 33h19a7 7 0 0 0 .5-14 9 9 0 0 0-17.2-1.8A6 6 0 0 0 16 33z" fill="#cbd5e1" stroke="#94a3b8" stroke-width="1"/>
+    </svg>`;
+  } else if (code >= 51 && code <= 82) {
+    // 雨
+    iconEl.innerHTML = `<svg width="44" height="40" viewBox="0 0 48 44">
+      <path d="M13 26h22a7 7 0 0 0 .5-14 9 9 0 0 0-17.2-1.8A6 6 0 0 0 13 26z" fill="#94a3b8"/>
+      <g stroke="#3b82f6" stroke-width="2.4" stroke-linecap="round">
+        <line x1="18" y1="30" x2="16" y2="36"/><line x1="25" y1="30" x2="23" y2="36"/><line x1="32" y1="30" x2="30" y2="36"/>
+      </g></svg>`;
+  } else if (code >= 71 && code <= 86) {
+    // 雪
+    iconEl.innerHTML = `<svg width="44" height="40" viewBox="0 0 48 44">
+      <path d="M13 26h22a7 7 0 0 0 .5-14 9 9 0 0 0-17.2-1.8A6 6 0 0 0 13 26z" fill="#cbd5e1"/>
+      <circle cx="18" cy="33" r="2" fill="#38bdf8"/><circle cx="25" cy="35" r="2" fill="#38bdf8"/><circle cx="32" cy="33" r="2" fill="#38bdf8"/>
+    </svg>`;
+  } else {
+    // 阴 / 雾
+    iconEl.innerHTML = `<svg width="44" height="40" viewBox="0 0 48 44">
+      <path d="M12 31h24a7.5 7.5 0 0 0 .5-15 9.5 9.5 0 0 0-18.2-2A6.5 6.5 0 0 0 12 31z" fill="#94a3b8" stroke="#64748b" stroke-width="1"/>
+    </svg>`;
+  }
+}
+
 window.onWeatherTemp = function(text) {
   if (!text) return;
   localWeatherText = text;
   localStorage.setItem('bms_weather_text', text);
-  if (el('fAge')) el('fAge').textContent = text;
 };
 
 function todayKey() {
@@ -600,27 +661,24 @@ function renderData(p) {
   el('onlineBadge').innerHTML = '<span class="wave-live" title="实时在线"><i></i><i></i><i></i><i></i><i></i></span>';
   el('onlineBadge').className = 'badge-online';
   el('onlineBadge').style.color = '';
-  el('dCount').textContent = '1';
-  el('dName').textContent = p.name || '--';
-  el('dUp').textContent = p.up !== undefined ? fmtDur(p.up) : '--';
-  el('dSw').textContent = p.sw || '--';
-  el('dHw').textContent = p.hw || '--';
-  const pwNowW = Math.round(Number(p.v || 0) * Number(p.i || 0));
+  // 更新顶部充放电功率仪表盘 (0~100% 对应 0~5000W, 绿充/黄放)
   const iVal = Number(p.i || 0);
-  if (el('dPw') && el('dPwLabel')) {
-    if (iVal < -0.1) {
-      el('dPwLabel').textContent = '充电功率：';
-      el('dPw').textContent = `${Math.abs(pwNowW)}W (${(Math.abs(pwNowW) / 1000).toFixed(2)}kW)`;
-      el('dPw').style.color = '#16a34a';
-    } else if (iVal > 0.1) {
-      el('dPwLabel').textContent = '放电功率：';
-      el('dPw').textContent = `${Math.abs(pwNowW)}W (${(Math.abs(pwNowW) / 1000).toFixed(2)}kW)`;
-      el('dPw').style.color = '#d97706';
-    } else {
-      el('dPwLabel').textContent = '当前功率：';
-      el('dPw').textContent = '0W (静置)';
-      el('dPw').style.color = '#64748b';
-    }
+  const absW = Math.round(Math.abs(Number(p.v || 0) * iVal));
+  const pct = Math.max(0, Math.min(100, Math.round((absW / 5000) * 100)));
+  const arcLen = 170;
+  const arc = el('pwArc');
+  if (arc) {
+    arc.setAttribute('stroke-dashoffset', String(arcLen * (1 - pct / 100)));
+    arc.setAttribute('stroke', iVal < -0.1 ? '#16a34a' : (iVal > 0.1 ? '#f59e0b' : '#cbd5e1'));
+  }
+  if (el('pwPct')) {
+    el('pwPct').textContent = `${pct}%`;
+    el('pwPct').setAttribute('fill', iVal < -0.1 ? '#15803d' : (iVal > 0.1 ? '#b45309' : '#334155'));
+  }
+  if (el('pwSub')) {
+    const pTxt = absW >= 1000 ? `${(absW / 1000).toFixed(2)}kW` : `${absW}W`;
+    el('pwSub').textContent = iVal < -0.1 ? `充电 ${pTxt}` : (iVal > 0.1 ? `放电 ${pTxt}` : '静置 0W');
+    el('pwSub').setAttribute('fill', iVal < -0.1 ? '#16a34a' : (iVal > 0.1 ? '#d97706' : '#64748b'));
   }
 
   const soc = Math.max(0, Math.min(100, Number(p.soc || 0)));
@@ -648,8 +706,8 @@ function renderData(p) {
   el('t3').textContent = fmtT(p.t3); el('t4').textContent = fmtT(p.t4);
   if (el('tEsp')) el('tEsp').textContent = fmtT(p.et);
   el('tMos').style.color = (p.tm !== undefined && Number(p.tm) >= 60) ? '#ef4444' : '#0b88f5';
-  el('fTemp').textContent = `MOS: ${tm} | 均衡: ${tb}`;
-  if (el('fAge')) el('fAge').textContent = localWeatherText;
+  const fmtShortT = v => (v !== undefined && v !== null) ? `${Math.round(Number(v))}°C` : '--';
+  el('fTemp').textContent = `MOS: ${fmtShortT(p.tm)} | 均衡: ${fmtShortT(p.tb)} | 线1: ${fmtShortT(p.t1)} | 线2: ${fmtShortT(p.t2)}`;
   updateDailyStats(p);
 
   // 根据当前功率和 SOC 预估充满 / 放空时间
@@ -775,7 +833,10 @@ function saveAlertCfg() {
 }
 
 renderMetrics({});
-if (el('fAge')) el('fAge').textContent = localWeatherText;
+try {
+  const cachedW = JSON.parse(localStorage.getItem('bms_weather_obj') || 'null');
+  if (cachedW) renderWeather(cachedW);
+} catch (e) {}
 loadMqttCfg();
 loadAlertCfg();
 if (window.AndroidMqtt && window.AndroidMqtt.getAppVersion && el('appVer')) {

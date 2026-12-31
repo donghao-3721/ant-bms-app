@@ -82,7 +82,12 @@ object BmsAlertHelper {
                 i > 0.1  -> "放电中"
                 else     -> "静置中"
             }
-            val currText = String.format(Locale.US, "%.1fA", i)
+            val absW = Math.abs(v * i)
+            val currText = if (absW >= 1000.0) {
+                String.format(Locale.US, "%.1fkW", absW / 1000.0)
+            } else {
+                String.format(Locale.US, "%.0fW", absW)
+            }
             val stateColor = when {
                 i < -0.1 -> 0xFF4ADE80.toInt() // 绿色
                 i > 0.1  -> 0xFFFBBF24.toInt() // 橙黄

@@ -96,8 +96,10 @@ class MainActivity : Activity() {
     private fun fetchLocalWeather() {
         Thread {
             try {
-                var lat: Double? = null
-                var lon: Double? = null
+                // 默认查询巩义市（34.7483, 112.9825），若有定位则优先用真实坐标
+                var lat = 34.7483
+                var lon = 112.9825
+                var place = "巩义市"
                 if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
                     checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
                 ) {
@@ -107,67 +109,57 @@ class MainActivity : Activity() {
                     if (loc != null) {
                         lat = loc.latitude
                         lon = loc.longitude
+                        try {
+                            @Suppress("DEPRECATION")
+                            val addrs = Geocoder(this@MainActivity, Locale.CHINA).getFromLocation(lat, lon, 1)
+                            if (!addrs.isNullOrEmpty()) {
+                                val a = addrs[0]
+                                val p = a.subLocality?.takeIf { it.isNotBlank() }
+                                    ?: a.locality?.takeIf { it.isNotBlank() }
+                                    ?: a.subAdminArea?.takeIf { it.isNotBlank() }
+                                if (!p.isNullOrBlank()) place = p
+                            }
+                        } catch (_: Exception) {}
                     }
                 }
-                val text = if (lat != null && lon != null) {
-                    var place = ""
-                    try {
-                        @Suppress("DEPRECATION")
-                        val addrs = Geocoder(this@MainActivity, Locale.CHINA).getFromLocation(lat, lon, 1)
-                        if (!addrs.isNullOrEmpty()) {
-                            val a = addrs[0]
-                            place = a.subLocality?.takeIf { it.isNotBlank() }
-                                ?: a.locality?.takeIf { it.isNotBlank() }
-                                ?: a.subAdminArea?.takeIf { it.isNotBlank() }
-                                ?: a.adminArea?.takeIf { it.isNotBlank() }
-                                ?: ""
-                        }
-                    } catch (_: Exception) {}
 
-                    val url = URL(
-                        String.format(
-                            Locale.US,
-                            "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&current_weather=true",
-                            lat, lon
-                        )
+                val url = URL(
+                    String.format(
+                        Locale.US,
+                        "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&current_weather=true",
+                        lat, lon
                     )
-                    val conn = (url.openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 6000
-                        readTimeout = 6000
-                    }
-                    val body = conn.inputStream.bufferedReader().use { it.readText() }
-                    conn.disconnect()
-                    val cw = JSONObject(body).getJSONObject("current_weather")
-                    val temp = cw.getDouble("temperature")
-                    val wCode = cw.optInt("weathercode", -1)
-                    val cond = when (wCode) {
-                        0 -> "晴"
-                        1, 2 -> "多云"
-                        3 -> "阴"
-                        45, 48 -> "雾"
-                        51, 53, 55, 56, 57 -> "毛毛雨"
-                        61, 63, 65 -> "雨"
-                        66, 67 -> "冻雨"
-                        71, 73, 75, 77 -> "雪"
-                        80, 81, 82 -> "阵雨"
-                        85, 86 -> "阵雪"
-                        95, 96, 99 -> "雷阵雨"
-                        else -> ""
-                    }
-                    val parts = listOf(place, cond, String.format(Locale.US, "%d°C", Math.round(temp))).filter { it.isNotBlank() }
-                    parts.joinToString(" ")
-                } else {
-                    // 未授予定位权限时自动按网络 IP 查询（地名 + 天气 + 整数气温）
-                    val url = URL("https://wttr.in/?format=%l+%C+%t&lang=zh")
-                    val conn = (url.openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 6000
-                        readTimeout = 6000
-                    }
-                    val body = conn.inputStream.bufferedReader().use { it.readText() }.trim()
-                    conn.disconnect()
-                    if (body.contains("°")) body.replace("+", "").replace(Regex("\\.\\d+"), "") else "当地: --°C"
+                )
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 6000
+                    readTimeout = 6000
                 }
-                val js = "window.onWeatherTemp && window.onWeatherTemp(${JSONObject.quote(text)});"
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                conn.disconnect()
+                val cw = JSONObject(body).getJSONObject("current_weather")
+                val temp = Math.round(cw.getDouble("temperature")).toInt()
+                val wCode = cw.optInt("weathercode", 0)
+                val cond = when (wCode) {
+                    0 -> "晴"
+                    1, 2 -> "多云"
+                    3 -> "阴"
+                    45, 48 -> "雾"
+                    51, 53, 55, 56, 57 -> "毛毛雨"
+                    61, 63, 65 -> "雨"
+                    66, 67 -> "冻雨"
+                    71, 73, 75, 77 -> "雪"
+                    80, 81, 82 -> "阵雨"
+                    85, 86 -> "阵雪"
+                    95, 96, 99 -> "雷阵雨"
+                    else -> "晴"
+                }
+                val payload = JSONObject().apply {
+                    put("place", place)
+                    put("cond", cond)
+                    put("temp", temp)
+                    put("code", wCode)
+                }.toString()
+                val js = "window.onWeatherData && window.onWeatherData($payload);"
                 runOnUiThread { webView.evaluateJavascript(js, null) }
             } catch (_: Exception) {}
         }.apply { isDaemon = true; start() }
