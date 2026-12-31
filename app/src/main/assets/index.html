@@ -101,7 +101,7 @@
         <div class="info-row"><span class="info-label">运行时间：</span><span class="info-value" id="dUp">--</span></div>
         <div class="info-row"><span class="info-label">软件版本：</span><span class="info-value" id="dSw">--</span></div>
         <div class="info-row"><span class="info-label">硬件版本：</span><span class="info-value" id="dHw">--</span></div>
-        <div class="info-row"><span class="info-label">电池类型：</span><span class="info-value" id="dType">--</span></div>
+        <div class="info-row"><span class="info-label" id="dPwLabel">当前功率：</span><span class="info-value" id="dPw" style="font-weight:700">--</span></div>
       </div>
       <div class="info-right">
         <div class="badge-circle" id="dCount">0</div>
@@ -272,6 +272,13 @@ function todayKey() {
 }
 
 function updateDailyStats(p) {
+  // 优先使用 ESP32-S3 开发板硬件端 24h 精准累计值 (dkc/dkd/dcy)，即使手机息屏也准确！
+  if (p.dkc !== undefined && p.dkd !== undefined) {
+    if (el('dChgKwh')) el('dChgKwh').textContent = `${Number(p.dkc).toFixed(1)} 度`;
+    if (el('dDsgKwh')) el('dDsgKwh').textContent = `${Number(p.dkd).toFixed(1)} 度`;
+    if (el('dTodayCyc')) el('dTodayCyc').textContent = `${Number(p.dcy || 0).toFixed(1)} 次`;
+    return;
+  }
   const key = todayKey();
   let st = null;
   try { st = JSON.parse(localStorage.getItem('bms_daily_stats') || 'null'); } catch (e) {}
@@ -524,7 +531,23 @@ function renderData(p) {
   el('dUp').textContent = p.up !== undefined ? fmtDur(p.up) : '--';
   el('dSw').textContent = p.sw || '--';
   el('dHw').textContent = p.hw || '--';
-  el('dType').textContent = p.type || '--';
+  const pwNowW = Math.round(Number(p.v || 0) * Number(p.i || 0));
+  const iVal = Number(p.i || 0);
+  if (el('dPw') && el('dPwLabel')) {
+    if (iVal < -0.1) {
+      el('dPwLabel').textContent = '充电功率：';
+      el('dPw').textContent = `${Math.abs(pwNowW)}W (${(Math.abs(pwNowW) / 1000).toFixed(2)}kW)`;
+      el('dPw').style.color = '#16a34a';
+    } else if (iVal > 0.1) {
+      el('dPwLabel').textContent = '放电功率：';
+      el('dPw').textContent = `${Math.abs(pwNowW)}W (${(Math.abs(pwNowW) / 1000).toFixed(2)}kW)`;
+      el('dPw').style.color = '#d97706';
+    } else {
+      el('dPwLabel').textContent = '当前功率：';
+      el('dPw').textContent = '0W (静置)';
+      el('dPw').style.color = '#64748b';
+    }
+  }
 
   const soc = Math.max(0, Math.min(100, Number(p.soc || 0)));
   el('socWater').style.height = soc + '%';
