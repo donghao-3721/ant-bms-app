@@ -190,7 +190,7 @@
         <span style="color:#16a34a">▼ 下轴：充电 (-kW)</span>
         <span id="pwNow" style="color:#0f172a;font-weight:600">0.0 kW</span>
       </div>
-      <svg id="histChart" viewBox="0 0 360 150" style="width:100%;height:150px;background:#f8fafc;border-radius:8px;border:1px solid #e2e8f0">
+      <svg id="histChart" viewBox="0 0 360 162" style="width:100%;height:162px;background:#f8fafc;border-radius:8px;border:1px solid #e2e8f0">
         <text x="180" y="79" text-anchor="middle" fill="#94a3b8" font-size="12">等待采样数据...</text>
       </svg>
     </div>
@@ -449,16 +449,37 @@ function renderList(id, arr, emptyText, dotCls) {
 function renderHistoryChart() {
   const svg = el('histChart');
   if (!svg) return;
-  const W = 360, H = 150, padL = 44, padR = 12, padT = 12, padB = 12;
+  const W = 360, H = 162, padL = 56, padR = 12, padT = 10, padB = 22;
   const plotW = W - padL - padR, plotH = H - padT - padB;
   const midY = padT + plotH / 2;
   const maxKw = 5.0;
+  const windowMs = 60 * 60 * 1000; // 总窗口 60 分钟，竖向每格 10 分钟（共 6 格）
+  const now = Date.now();
   const yOf = kw => {
     const c = Math.max(-maxKw, Math.min(maxKw, kw));
     return midY - (c / maxKw) * (plotH / 2);
   };
+  const xOfTs = ts => padL + ((ts - (now - windowMs)) / windowMs) * plotW;
 
   let grid = '';
+  // 左侧竖向「放电」「充电」字样
+  const dsgMidY = (padT + midY) / 2;
+  const chgMidY = (midY + padT + plotH) / 2;
+  grid += `<text x="12" y="${(dsgMidY - 5).toFixed(1)}" text-anchor="middle" fill="#d97706" font-size="10" font-weight="700">放</text>`;
+  grid += `<text x="12" y="${(dsgMidY + 8).toFixed(1)}" text-anchor="middle" fill="#d97706" font-size="10" font-weight="700">电</text>`;
+  grid += `<text x="12" y="${(chgMidY - 5).toFixed(1)}" text-anchor="middle" fill="#16a34a" font-size="10" font-weight="700">充</text>`;
+  grid += `<text x="12" y="${(chgMidY + 8).toFixed(1)}" text-anchor="middle" fill="#16a34a" font-size="10" font-weight="700">电</text>`;
+
+  // 竖向时间网格线（每格 10 分钟）
+  for (let m = 0; m <= 60; m += 10) {
+    const x = (padL + (m / 60) * plotW).toFixed(1);
+    const isEdge = (m === 0 || m === 60);
+    grid += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${padT + plotH}" stroke="#e2e8f0" stroke-width="${isEdge ? '1.1' : '0.9'}"${isEdge ? '' : ' stroke-dasharray="3,3"'}/>`;
+    const lbl = m === 60 ? '现在' : `-${60 - m}分`;
+    grid += `<text x="${x}" y="${H - 6}" text-anchor="${m === 0 ? 'start' : (m === 60 ? 'end' : 'middle')}" fill="#64748b" font-size="8.5">${lbl}</text>`;
+  }
+
+  // 横向功率网格线（±5.0 / ±2.5 / 0.0 kW）
   [5.0, 2.5, 0.0, -2.5, -5.0].forEach(val => {
     const y = yOf(val).toFixed(1);
     const isZero = val === 0;
@@ -470,25 +491,23 @@ function renderHistoryChart() {
     grid += `<text x="${padL - 5}" y="${Number(y) + 3}" text-anchor="end" fill="${lblColor}" font-size="9" font-weight="${isZero ? '700' : '400'}">${lbl}</text>`;
   });
 
-  if (historyPts.length < 2) {
+  const pts = historyPts.filter(p => p.ts >= now - windowMs);
+  if (pts.length < 2) {
     svg.innerHTML = grid + `<text x="${(padL + W - padR) / 2}" y="${midY + 4}" text-anchor="middle" fill="#94a3b8" font-size="11">等待采样数据...</text>`;
     return;
   }
 
-  const kws = historyPts.map(x => Number(x.kw || 0));
-  const lastKw = kws[kws.length - 1];
+  const lastKw = Number(pts[pts.length - 1].kw || 0);
   if (el('pwNow')) {
     el('pwNow').textContent = `${lastKw > 0.01 ? '+' : ''}${lastKw.toFixed(1)} kW`;
     el('pwNow').style.color = lastKw > 0.05 ? '#d97706' : (lastKw < -0.05 ? '#16a34a' : '#475569');
   }
 
-  // 分段着色：放电（>=0）用橙黄，充电（<0）用绿色
-  const xAt = idx => padL + (idx / (kws.length - 1)) * plotW;
   let segs = '';
-  for (let i = 1; i < kws.length; i++) {
-    const x1 = xAt(i - 1).toFixed(1), y1 = yOf(kws[i - 1]).toFixed(1);
-    const x2 = xAt(i).toFixed(1), y2 = yOf(kws[i]).toFixed(1);
-    const avg = (kws[i - 1] + kws[i]) / 2;
+  for (let i = 1; i < pts.length; i++) {
+    const x1 = xOfTs(pts[i - 1].ts).toFixed(1), y1 = yOf(pts[i - 1].kw).toFixed(1);
+    const x2 = xOfTs(pts[i].ts).toFixed(1), y2 = yOf(pts[i].kw).toFixed(1);
+    const avg = (pts[i - 1].kw + pts[i].kw) / 2;
     const col = avg >= 0 ? '#f59e0b' : '#16a34a';
     segs += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="2.2" stroke-linecap="round"/>`;
   }
@@ -537,8 +556,10 @@ function renderData(p) {
 
   renderMetrics(p);
   const kwNow = (Number(p.v || 0) * Number(p.i || 0)) / 1000;
-  historyPts.push({ kw: kwNow });
-  if (historyPts.length > 120) historyPts.shift();
+  const nowMs = Date.now();
+  historyPts.push({ kw: kwNow, ts: nowMs });
+  // 保留最近 60 分钟的数据点（最多约 3600 条）
+  while (historyPts.length > 0 && historyPts[0].ts < nowMs - 60 * 60 * 1000) historyPts.shift();
   renderHistoryChart();
 
   const mosStatusMap = {

@@ -154,10 +154,10 @@ class MainActivity : Activity() {
                         95, 96, 99 -> "雷阵雨"
                         else -> ""
                     }
-                    val parts = listOf(place, cond, String.format(Locale.US, "%.1f°C", temp)).filter { it.isNotBlank() }
+                    val parts = listOf(place, cond, String.format(Locale.US, "%d°C", Math.round(temp))).filter { it.isNotBlank() }
                     parts.joinToString(" ")
                 } else {
-                    // 未授予定位权限时自动按网络 IP 查询（地名 + 天气 + 气温）
+                    // 未授予定位权限时自动按网络 IP 查询（地名 + 天气 + 整数气温）
                     val url = URL("https://wttr.in/?format=%l+%C+%t&lang=zh")
                     val conn = (url.openConnection() as HttpURLConnection).apply {
                         connectTimeout = 6000
@@ -165,7 +165,7 @@ class MainActivity : Activity() {
                     }
                     val body = conn.inputStream.bufferedReader().use { it.readText() }.trim()
                     conn.disconnect()
-                    if (body.contains("°")) body.replace("+", "") else "当地: -- °C"
+                    if (body.contains("°")) body.replace("+", "").replace(Regex("\\.\\d+"), "") else "当地: --°C"
                 }
                 val js = "window.onWeatherTemp && window.onWeatherTemp(${JSONObject.quote(text)});"
                 runOnUiThread { webView.evaluateJavascript(js, null) }
