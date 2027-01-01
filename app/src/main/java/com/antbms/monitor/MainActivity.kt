@@ -70,13 +70,60 @@ class MainActivity : Activity() {
         }
 
         BmsWidgetProvider.scheduleNext(applicationContext)
+        BleGatewayService.localTelemetryListeners.add(localGwTelemetryCb)
+        BleGatewayService.localStatusListeners.add(localGwStatusCb)
         webView.loadUrl("file:///android_asset/index.html")
         startWeatherLoop()
     }
 
+    private val localGwTelemetryCb: (String) -> Unit = { payload ->
+        val js = "window.onMqttMessage && window.onMqttMessage('ble_local', ${JSONObject.quote(payload)});"
+        runOnUiThread { webView.evaluateJavascript(js, null) }
+    }
+
+    private val localGwStatusCb: (String) -> Unit = { statusJson ->
+        val js = "window.onGatewayStatus && window.onGatewayStatus($statusJson);"
+        runOnUiThread { webView.evaluateJavascript(js, null) }
+        try {
+            val o = JSONObject(statusJson)
+            if (o.optBoolean("enabled", false)) {
+                val ok = o.optBoolean("bleConnected", false) || o.optBoolean("mqttConnected", false)
+                val msg = "蓝牙网关: ${o.optString("bleStatus")} | ${o.optString("mqttStatus")}"
+                val js2 = "window.onMqttStatus && window.onMqttStatus($ok, ${JSONObject.quote(msg)});"
+                runOnUiThread { webView.evaluateJavascript(js2, null) }
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun ensureBlePermissions() {
+        val perms = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) {
+                perms.add(Manifest.permission.BLUETOOTH_SCAN)
+            }
+            if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                perms.add(Manifest.permission.BLUETOOTH_CONNECT)
+            }
+        } else {
+            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                perms.add(Manifest.permission.ACCESS_FINE_LOCATION)
+            }
+        }
+        if (perms.isNotEmpty()) {
+            requestPermissions(perms.toTypedArray(), 102)
+        }
+    }
+
     override fun onStart() {
         super.onStart()
-        mqttClient.start(loadConfig())
+        val gwCfg = BleGatewayService.loadGatewayConfig(applicationContext)
+        if (gwCfg.enabled) {
+            // 网关模式下仅由 BleGatewayService 维护唯一 MQTT 会话，避免巴法云同私钥冲突
+            mqttClient.stop()
+            BleGatewayService.syncServiceState(applicationContext)
+        } else {
+            mqttClient.start(loadConfig())
+        }
     }
 
     override fun onStop() {
@@ -98,6 +145,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        BleGatewayService.localTelemetryListeners.remove(localGwTelemetryCb)
+        BleGatewayService.localStatusListeners.remove(localGwStatusCb)
         weatherHandler.removeCallbacks(weatherRunnable)
         mqttClient.stop()
         super.onDestroy()
@@ -230,6 +279,9 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun publishCtrl(cmd: String): Boolean {
+            if (BleGatewayService.loadGatewayConfig(applicationContext).enabled) {
+                return BleGatewayService.instance?.sendControlCommand(cmd) ?: false
+            }
             val c = loadConfig()
             val payload = JSONObject().put("cmd", cmd).toString()
             return mqttClient.publish(c.ctrlTopic, payload)
@@ -291,6 +343,38 @@ class MainActivity : Activity() {
                 true
             } catch (_: Exception) {
                 false
+            }
+        }
+
+        @JavascriptInterface
+        fun getGatewayConfig(): String = BleGatewayService.getStatusJson(applicationContext)
+
+        @JavascriptInterface
+        fun saveGatewayConfig(jsonStr: String): Boolean {
+            return try {
+                val o = JSONObject(jsonStr)
+                val en = o.optBoolean("enabled", false)
+                val mac = o.optString("bmsMac", "7B:BB:1E:FE:3A:FE")
+                val pubSec = o.optInt("pubSec", 2)
+                if (en) runOnUiThread { ensureBlePermissions() }
+                BleGatewayService.saveGatewayConfig(applicationContext, en, mac, pubSec)
+                if (en) {
+                    mqttClient.stop()
+                } else {
+                    Thread { mqttClient.start(loadConfig()) }.start()
+                }
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        @JavascriptInterface
+        fun scanBleDevices() {
+            runOnUiThread { ensureBlePermissions() }
+            BleGatewayService.scanNearbyBle(applicationContext) { listJson ->
+                val js = "window.onBleScanResult && window.onBleScanResult($listJson);"
+                runOnUiThread { webView.evaluateJavascript(js, null) }
             }
         }
     }

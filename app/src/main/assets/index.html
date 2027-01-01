@@ -296,6 +296,34 @@
         <div id="cfgTip" style="font-size:12px;color:#16a34a;text-align:center;margin-top:8px;min-height:16px"></div>
       </div>
     </details>
+
+    <details class="card">
+      <summary style="cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between">
+        <span style="display:flex;align-items:center"><span class="head-bar"></span><span class="head-title">蓝牙中继网关（闲置手机专用）</span></span>
+        <span style="font-size:12px;color:#94a3b8">点击展开 ▾</span>
+      </summary>
+      <div style="margin-top:8px">
+        <div id="gwStat" class="mqtt-stat">网关未开启（仅在放在电池旁的闲置手机开启）</div>
+        <div class="setting-row">
+          <span>启用蓝牙中继网关</span>
+          <input id="gwEn" type="checkbox" style="width:18px;height:18px">
+        </div>
+        <div class="setting-row">
+          <span>BMS 蓝牙 MAC</span>
+          <input id="gwMac" class="s-input" placeholder="7B:BB:1E:FE:3A:FE">
+        </div>
+        <div class="setting-row">
+          <span>MQTT 上报间隔(秒)</span>
+          <input id="gwPubSec" class="s-input" type="number" min="1" max="60" style="width:88px" value="2">
+        </div>
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <button class="ctrl-btn" style="flex:1;padding:9px;background:#0ea5e9" onclick="scanBleForGw()">扫描附近蓝牙</button>
+          <button class="ctrl-btn" style="flex:1;padding:9px" onclick="saveGwCfg()">保存并应用</button>
+        </div>
+        <div id="gwTip" style="font-size:12px;color:#16a34a;text-align:center;margin-top:6px;min-height:16px"></div>
+        <div id="bleScanList" style="margin-top:6px;display:flex;flex-direction:column;gap:6px"></div>
+      </div>
+    </details>
   </div>
 
   <!-- Tab 3: BMS控制 -->
@@ -1044,9 +1072,72 @@ try {
   const cachedW = JSON.parse(localStorage.getItem('bms_weather_obj') || 'null');
   if (cachedW) renderWeather(cachedW);
 } catch (e) {}
+function loadGwCfg() {
+  try {
+    if (window.AndroidMqtt && window.AndroidMqtt.getGatewayConfig) {
+      renderGwStatus(JSON.parse(window.AndroidMqtt.getGatewayConfig()));
+    }
+  } catch (e) {}
+}
+
+function renderGwStatus(g) {
+  if (!g) return;
+  if (el('gwEn')) el('gwEn').checked = !!g.enabled;
+  if (el('gwMac') && g.bmsMac && document.activeElement !== el('gwMac')) el('gwMac').value = g.bmsMac;
+  if (el('gwPubSec') && g.pubSec && document.activeElement !== el('gwPubSec')) el('gwPubSec').value = String(g.pubSec);
+  if (el('gwStat')) {
+    if (g.enabled) {
+      el('gwStat').textContent = `BLE: ${g.bleStatus || '--'} | MQTT: ${g.mqttStatus || '--'} | 已收帧: ${g.rxFrames || 0}`;
+      el('gwStat').style.background = (g.bleConnected && g.mqttConnected) ? '#dcfce7' : '#fef9c3';
+      el('gwStat').style.color = (g.bleConnected && g.mqttConnected) ? '#166534' : '#854d0e';
+    } else {
+      el('gwStat').textContent = '网关未开启（仅在放在电池旁的闲置手机开启，主力机保持关闭）';
+      el('gwStat').style.background = '#f1f5f9';
+      el('gwStat').style.color = '#475569';
+    }
+  }
+}
+
+window.onGatewayStatus = function(g) { renderGwStatus(g); };
+
+function saveGwCfg() {
+  const g = {
+    enabled: !!el('gwEn').checked,
+    bmsMac: (el('gwMac').value || '7B:BB:1E:FE:3A:FE').trim(),
+    pubSec: Math.max(1, Math.min(60, parseInt(el('gwPubSec').value, 10) || 2))
+  };
+  if (window.AndroidMqtt && window.AndroidMqtt.saveGatewayConfig) {
+    const ok = window.AndroidMqtt.saveGatewayConfig(JSON.stringify(g));
+    el('gwTip').textContent = ok ? (g.enabled ? '已启动蓝牙中继网关！' : '已关闭蓝牙中继网关') : '保存失败';
+    setTimeout(loadGwCfg, 600);
+  }
+  setTimeout(() => { el('gwTip').textContent = ''; }, 2600);
+}
+
+function scanBleForGw() {
+  if (!window.AndroidMqtt || !window.AndroidMqtt.scanBleDevices) return;
+  el('gwTip').textContent = '正在扫描附近蓝牙保护板（4 秒）...';
+  el('bleScanList').innerHTML = '';
+  window.AndroidMqtt.scanBleDevices();
+}
+
+window.onBleScanResult = function(list) {
+  el('gwTip').textContent = (list && list.length) ? `扫描到 ${list.length} 个设备，点击填入 MAC：` : '未扫描到蓝牙设备，请检查蓝牙与定位开关';
+  const box = el('bleScanList');
+  if (!box || !Array.isArray(list)) return;
+  box.innerHTML = list.map(d => `
+    <div onclick="el('gwMac').value='${d.mac}';el('gwTip').textContent='已选择 ${d.mac}';"
+         style="padding:7px 10px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;display:flex;justify-content:space-between;cursor:pointer">
+      <span><b>${d.name}</b><br><span style="color:#64748b">${d.mac}</span></span>
+      <span style="color:#0284c7;font-weight:700">${d.rssi} dBm</span>
+    </div>
+  `).join('');
+};
+
 loadMqttCfg();
 loadAlertCfg();
 loadWidgetCfg();
+loadGwCfg();
 if (window.AndroidMqtt && window.AndroidMqtt.getAppVersion && el('appVer')) {
   el('appVer').textContent = window.AndroidMqtt.getAppVersion();
 }

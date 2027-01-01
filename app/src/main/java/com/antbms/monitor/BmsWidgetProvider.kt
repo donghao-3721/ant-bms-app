@@ -22,6 +22,9 @@ class BmsWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         val act = intent.action
+        if (act == Intent.ACTION_BOOT_COMPLETED || act == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            BleGatewayService.syncServiceState(context.applicationContext)
+        }
         if (act == ACTION_REFRESH ||
             act == Intent.ACTION_BOOT_COMPLETED ||
             act == Intent.ACTION_MY_PACKAGE_REPLACED
@@ -168,6 +171,10 @@ class BmsWidgetProvider : AppWidgetProvider() {
             val finishAll = {
                 try { pending?.finish() } catch (_: Exception) {}
                 try { onComplete?.invoke() } catch (_: Exception) {}
+            }
+            if (BleGatewayService.isServiceRunning) {
+                finishAll()
+                return
             }
             val cfg = BmsAlertHelper.loadMqttConfig(context)
             if (cfg.host.isBlank() || cfg.clientId.isBlank()) {
