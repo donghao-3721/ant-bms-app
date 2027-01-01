@@ -39,7 +39,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 
 data class GatewayConfig(
-    val enabled: Boolean = true,
+    val enabled: Boolean = false,
     val bmsMac: String = "7B:BB:1E:FE:3A:FE",
     val pubSec: Int = 1
 )
@@ -758,7 +758,7 @@ class BleGatewayService : Service() {
         fun loadGatewayConfig(context: Context): GatewayConfig {
             val sp = context.getSharedPreferences(PREF_GW, Context.MODE_PRIVATE)
             return GatewayConfig(
-                enabled = sp.getBoolean("enabled", true),
+                enabled = sp.getBoolean("enabled", false),
                 bmsMac = sp.getString("bms_mac", "7B:BB:1E:FE:3A:FE") ?: "7B:BB:1E:FE:3A:FE",
                 pubSec = sp.getInt("pub_sec", 1).coerceIn(1, 60)
             )

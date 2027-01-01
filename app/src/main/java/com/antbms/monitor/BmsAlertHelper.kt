@@ -62,7 +62,9 @@ object BmsAlertHelper {
                 .putInt("low_soc", lowSoc)
                 .putBoolean("high_en", o.optBoolean("highEnabled", true))
                 .putInt("high_soc", highSoc)
-                // 保存新阈值时重置冷却，方便立即测试
+                // 保存新阈值时重置触发锁定，方便立即重新生效/测试
+                .putBoolean("low_notified", false)
+                .putBoolean("high_notified", false)
                 .putLong("last_low_ms", 0L)
                 .putLong("last_high_ms", 0L)
                 .apply()
@@ -120,16 +122,19 @@ object BmsAlertHelper {
     private fun checkBatteryAlerts(context: Context, soc: Int, voltage: Double, current: Double) {
         val cfg = loadAlertConfig(context)
         val sp = context.getSharedPreferences(PREF_ALERT, Context.MODE_PRIVATE)
-        val now = System.currentTimeMillis()
-        val cooldown = 30L * 60L * 1000L
 
-        // 放电/静置低电量提醒
+        // 放电/静置低电量提醒：低于阈值只提醒一次；除非电量增加 10% 以上 (soc >= lowSoc + 10) 后再次降到阈值才重新提醒
         if (cfg.lowEnabled) {
-            val lastLow = sp.getLong("last_low_ms", 0L)
-            if (soc > cfg.lowSoc + 2) {
-                if (lastLow != 0L) sp.edit().putLong("last_low_ms", 0L).apply()
-            } else if (soc <= cfg.lowSoc && current >= -0.1 && (now - lastLow) > cooldown) {
-                sp.edit().putLong("last_low_ms", now).apply()
+            val lowNotified = sp.getBoolean("low_notified", false)
+            if (lowNotified) {
+                if (soc >= cfg.lowSoc + 10) {
+                    sp.edit().putBoolean("low_notified", false).apply()
+                }
+            } else if (soc <= cfg.lowSoc && current >= -0.1) {
+                sp.edit()
+                    .putBoolean("low_notified", true)
+                    .putLong("last_low_ms", System.currentTimeMillis())
+                    .apply()
                 showNotification(
                     context, NOTIF_LOW_ID,
                     "ANT BMS 低电量提醒：${soc}%",
@@ -138,13 +143,18 @@ object BmsAlertHelper {
             }
         }
 
-        // 充电高电量提醒
+        // 充电高电量提醒：达到阈值后只提醒一次（避免重复弹窗；回落超过 10% 后才会为下一轮充电复位）
         if (cfg.highEnabled) {
-            val lastHigh = sp.getLong("last_high_ms", 0L)
-            if (soc < cfg.highSoc - 2) {
-                if (lastHigh != 0L) sp.edit().putLong("last_high_ms", 0L).apply()
-            } else if (soc >= cfg.highSoc && current < -0.1 && (now - lastHigh) > cooldown) {
-                sp.edit().putLong("last_high_ms", now).apply()
+            val highNotified = sp.getBoolean("high_notified", false)
+            if (highNotified) {
+                if (soc <= cfg.highSoc - 10) {
+                    sp.edit().putBoolean("high_notified", false).apply()
+                }
+            } else if (soc >= cfg.highSoc && current < -0.1) {
+                sp.edit()
+                    .putBoolean("high_notified", true)
+                    .putLong("last_high_ms", System.currentTimeMillis())
+                    .apply()
                 showNotification(
                     context, NOTIF_HIGH_ID,
                     "ANT BMS 充电提醒：${soc}%",
