@@ -306,15 +306,15 @@
         <div id="gwStat" class="mqtt-stat">网关未开启（仅在放在电池旁的闲置手机开启）</div>
         <div class="setting-row">
           <span>启用蓝牙中继网关</span>
-          <input id="gwEn" type="checkbox" style="width:18px;height:18px">
+          <input id="gwEn" type="checkbox" style="width:18px;height:18px" checked>
         </div>
         <div class="setting-row">
           <span>BMS 蓝牙 MAC</span>
-          <input id="gwMac" class="s-input" placeholder="7B:BB:1E:FE:3A:FE">
+          <input id="gwMac" class="s-input" value="7B:BB:1E:FE:3A:FE" placeholder="7B:BB:1E:FE:3A:FE">
         </div>
         <div class="setting-row">
           <span>MQTT 上报间隔(秒)</span>
-          <input id="gwPubSec" class="s-input" type="number" min="1" max="60" style="width:88px" value="2">
+          <input id="gwPubSec" class="s-input" type="number" min="1" max="60" style="width:88px" value="1">
         </div>
         <div style="display:flex;gap:8px;margin-top:10px">
           <button class="ctrl-btn" style="flex:1;padding:9px;background:#0ea5e9" onclick="scanBleForGw()">扫描附近蓝牙</button>
@@ -1104,7 +1104,7 @@ function saveGwCfg() {
   const g = {
     enabled: !!el('gwEn').checked,
     bmsMac: (el('gwMac').value || '7B:BB:1E:FE:3A:FE').trim(),
-    pubSec: Math.max(1, Math.min(60, parseInt(el('gwPubSec').value, 10) || 2))
+    pubSec: Math.max(1, Math.min(60, parseInt(el('gwPubSec').value, 10) || 1))
   };
   if (window.AndroidMqtt && window.AndroidMqtt.saveGatewayConfig) {
     const ok = window.AndroidMqtt.saveGatewayConfig(JSON.stringify(g));

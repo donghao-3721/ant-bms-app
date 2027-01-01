@@ -27,10 +27,11 @@ object BmsAlertHelper {
 
     fun loadMqttConfig(context: Context): MqttConfig {
         val prefs = context.getSharedPreferences("ant_bms_mqtt", Context.MODE_PRIVATE)
+        val savedCid = prefs.getString("clientId", "") ?: ""
         return MqttConfig(
             host = prefs.getString("host", "mqtt.bemfa.com") ?: "mqtt.bemfa.com",
             port = prefs.getInt("port", 9501),
-            clientId = prefs.getString("clientId", "") ?: "",
+            clientId = savedCid.ifBlank { DEFAULT_BEMFA_CLIENT_ID },
             username = prefs.getString("username", "") ?: "",
             password = prefs.getString("password", "") ?: "",
             subTopic = prefs.getString("subTopic", "bms") ?: "bms",
@@ -38,6 +39,8 @@ object BmsAlertHelper {
             useTls = prefs.getBoolean("useTls", false)
         )
     }
+
+    const val DEFAULT_BEMFA_CLIENT_ID = "80ee60284f9b46d8b85a02f5d724c6c2"
 
     fun loadAlertConfig(context: Context): AlertConfig {
         val sp = context.getSharedPreferences(PREF_ALERT, Context.MODE_PRIVATE)

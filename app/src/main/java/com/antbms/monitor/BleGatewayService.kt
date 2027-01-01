@@ -39,9 +39,9 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 
 data class GatewayConfig(
-    val enabled: Boolean = false,
+    val enabled: Boolean = true,
     val bmsMac: String = "7B:BB:1E:FE:3A:FE",
-    val pubSec: Int = 2
+    val pubSec: Int = 1
 )
 
 /**
@@ -717,9 +717,9 @@ class BleGatewayService : Service() {
         fun loadGatewayConfig(context: Context): GatewayConfig {
             val sp = context.getSharedPreferences(PREF_GW, Context.MODE_PRIVATE)
             return GatewayConfig(
-                enabled = sp.getBoolean("enabled", false),
+                enabled = sp.getBoolean("enabled", true),
                 bmsMac = sp.getString("bms_mac", "7B:BB:1E:FE:3A:FE") ?: "7B:BB:1E:FE:3A:FE",
-                pubSec = sp.getInt("pub_sec", 2).coerceIn(1, 60)
+                pubSec = sp.getInt("pub_sec", 1).coerceIn(1, 60)
             )
         }
 
@@ -732,17 +732,32 @@ class BleGatewayService : Service() {
             syncServiceState(context)
         }
 
+        fun hasBlePermissions(context: Context): Boolean {
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                context.checkSelfPermission(android.Manifest.permission.BLUETOOTH_SCAN) == android.content.pm.PackageManager.PERMISSION_GRANTED &&
+                    context.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            } else {
+                context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            }
+        }
+
         fun syncServiceState(context: Context) {
             val cfg = loadGatewayConfig(context)
             val intent = Intent(context, BleGatewayService::class.java)
             if (cfg.enabled) {
+                if (!hasBlePermissions(context)) {
+                    Log.w("AntBmsGw", "Missing BLE permissions, waiting for user grant")
+                    return
+                }
                 try {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         context.startForegroundService(intent)
                     } else {
                         context.startService(intent)
                     }
-                } catch (_: Exception) {}
+                } catch (e: Exception) {
+                    Log.e("AntBmsGw", "startForegroundService failed: ${e.message}")
+                }
             } else {
                 try { context.stopService(intent) } catch (_: Exception) {}
             }

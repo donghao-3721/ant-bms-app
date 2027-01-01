@@ -65,6 +65,18 @@ class MainActivity : Activity() {
         if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             perms.add(Manifest.permission.ACCESS_COARSE_LOCATION)
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) {
+                perms.add(Manifest.permission.BLUETOOTH_SCAN)
+            }
+            if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                perms.add(Manifest.permission.BLUETOOTH_CONNECT)
+            }
+        } else {
+            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                perms.add(Manifest.permission.ACCESS_FINE_LOCATION)
+            }
+        }
         if (perms.isNotEmpty()) {
             requestPermissions(perms.toTypedArray(), 100)
         }
@@ -114,13 +126,31 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (BleGatewayService.loadGatewayConfig(applicationContext).enabled &&
+            BleGatewayService.hasBlePermissions(applicationContext)
+        ) {
+            mqttClient.stop()
+            BleGatewayService.syncServiceState(applicationContext)
+        }
+    }
+
     override fun onStart() {
         super.onStart()
         val gwCfg = BleGatewayService.loadGatewayConfig(applicationContext)
         if (gwCfg.enabled) {
             // 网关模式下仅由 BleGatewayService 维护唯一 MQTT 会话，避免巴法云同私钥冲突
             mqttClient.stop()
-            BleGatewayService.syncServiceState(applicationContext)
+            if (BleGatewayService.hasBlePermissions(applicationContext)) {
+                BleGatewayService.syncServiceState(applicationContext)
+            } else {
+                ensureBlePermissions()
+            }
         } else {
             mqttClient.start(loadConfig())
         }
@@ -224,16 +254,7 @@ class MainActivity : Activity() {
         }.apply { isDaemon = true; start() }
     }
 
-    private fun loadConfig(): MqttConfig = MqttConfig(
-        host = prefs.getString("host", "mqtt.bemfa.com") ?: "mqtt.bemfa.com",
-        port = prefs.getInt("port", 9501),
-        clientId = prefs.getString("clientId", "") ?: "",
-        username = prefs.getString("username", "") ?: "",
-        password = prefs.getString("password", "") ?: "",
-        subTopic = prefs.getString("subTopic", "bms") ?: "bms",
-        ctrlTopic = prefs.getString("ctrlTopic", "bmsctrl") ?: "bmsctrl",
-        useTls = prefs.getBoolean("useTls", false)
-    )
+    private fun loadConfig(): MqttConfig = BmsAlertHelper.loadMqttConfig(applicationContext)
 
     inner class JsBridge {
         @JavascriptInterface
@@ -353,9 +374,9 @@ class MainActivity : Activity() {
         fun saveGatewayConfig(jsonStr: String): Boolean {
             return try {
                 val o = JSONObject(jsonStr)
-                val en = o.optBoolean("enabled", false)
+                val en = o.optBoolean("enabled", true)
                 val mac = o.optString("bmsMac", "7B:BB:1E:FE:3A:FE")
-                val pubSec = o.optInt("pubSec", 2)
+                val pubSec = o.optInt("pubSec", 1)
                 if (en) runOnUiThread { ensureBlePermissions() }
                 BleGatewayService.saveGatewayConfig(applicationContext, en, mac, pubSec)
                 if (en) {
