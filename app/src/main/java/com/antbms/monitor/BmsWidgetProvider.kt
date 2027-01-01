@@ -79,6 +79,9 @@ class BmsWidgetProvider : AppWidgetProvider() {
             val parts = mutableListOf<String>()
             if (okMs > 0L) {
                 parts.add("上次成功 ${fmt.format(Date(okMs))}")
+                if (tryMs > okMs + 60_000L) {
+                    parts.add("最近尝试 ${fmt.format(Date(tryMs))}")
+                }
             } else if (tryMs > 0L) {
                 parts.add("上次尝试 ${fmt.format(Date(tryMs))}")
             } else {
@@ -119,6 +122,7 @@ class BmsWidgetProvider : AppWidgetProvider() {
             val triggerAt = System.currentTimeMillis() + intervalMs
             context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
                 .edit().putLong("next_bg_ms", triggerAt).apply()
+            BmsRefreshJobService.scheduleWatchdog(context)
             try {
                 when {
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && am.canScheduleExactAlarms() -> {
@@ -145,15 +149,20 @@ class BmsWidgetProvider : AppWidgetProvider() {
 
         fun fetchOnceInBackground(
             context: Context,
-            pending: BroadcastReceiver.PendingResult? = null
+            pending: BroadcastReceiver.PendingResult? = null,
+            onComplete: (() -> Unit)? = null
         ) {
+            val finishAll = {
+                try { pending?.finish() } catch (_: Exception) {}
+                try { onComplete?.invoke() } catch (_: Exception) {}
+            }
             val cfg = BmsAlertHelper.loadMqttConfig(context)
             if (cfg.host.isBlank() || cfg.clientId.isBlank()) {
-                try { pending?.finish() } catch (_: Exception) {}
+                finishAll()
                 return
             }
             if (!fetching.compareAndSet(false, true)) {
-                try { pending?.finish() } catch (_: Exception) {}
+                finishAll()
                 return
             }
             val sp = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -166,6 +175,7 @@ class BmsWidgetProvider : AppWidgetProvider() {
                 }
                 val gotOne = AtomicBoolean(false)
                 val lastStatus = AtomicReference("")
+                // goAsync() 上限约 10 秒，使用 3.5s 连接超时 + 7.5s 总等待确保绝不触发广播超时被杀
                 lateinit var client: MqttTcpClient
                 client = MqttTcpClient(
                     onStatus = { _, msg -> lastStatus.set(msg) },
@@ -176,16 +186,18 @@ class BmsWidgetProvider : AppWidgetProvider() {
                                 client.stop()
                             }
                         }
-                    }
+                    },
+                    connectTimeoutMs = 3500,
+                    readTimeoutMs = 2000
                 )
                 try {
-                    wl.acquire(18_000L)
+                    wl.acquire(10_000L)
                     client.start(cfg)
-                    // 最多等待 14 秒收取一帧有效 BMS 遥测（跳过 pwhist 等非遥测包），收到立即断开省电
+                    // 最多等待 7.5 秒收取一帧有效 BMS 遥测（跳过 pwhist 等非遥测包），收到立即断开省电
                     var waited = 0
-                    while (!gotOne.get() && waited < 14_000) {
-                        Thread.sleep(250)
-                        waited += 250
+                    while (!gotOne.get() && waited < 7_500) {
+                        Thread.sleep(200)
+                        waited += 200
                     }
                     if (gotOne.get()) {
                         sp.edit()
@@ -203,7 +215,7 @@ class BmsWidgetProvider : AppWidgetProvider() {
                     try { client.stop() } catch (_: Exception) {}
                     try { if (wl.isHeld) wl.release() } catch (_: Exception) {}
                     fetching.set(false)
-                    try { pending?.finish() } catch (_: Exception) {}
+                    finishAll()
                 }
             }.apply { isDaemon = false; start() }
         }

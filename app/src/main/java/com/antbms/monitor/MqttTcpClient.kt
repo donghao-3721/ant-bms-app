@@ -24,7 +24,9 @@ data class MqttConfig(
 
 class MqttTcpClient(
     private val onStatus: (Boolean, String) -> Unit,
-    private val onMessage: (String, String) -> Unit
+    private val onMessage: (String, String) -> Unit,
+    private val connectTimeoutMs: Int = 8000,
+    private val readTimeoutMs: Int = 5000
 ) {
     private val running = AtomicBoolean(false)
     private val packetId = AtomicInteger(1)
@@ -112,14 +114,14 @@ class MqttTcpClient(
         onStatus(false, "正在连接 ${cfg.host}:${cfg.port}...")
         val s: Socket = if (cfg.useTls) {
             SSLSocketFactory.getDefault().createSocket().also {
-                it.connect(InetSocketAddress(cfg.host.trim(), cfg.port), 8000)
+                it.connect(InetSocketAddress(cfg.host.trim(), cfg.port), connectTimeoutMs)
             }
         } else {
             Socket().also {
-                it.connect(InetSocketAddress(cfg.host.trim(), cfg.port), 8000)
+                it.connect(InetSocketAddress(cfg.host.trim(), cfg.port), connectTimeoutMs)
             }
         }
-        s.soTimeout = 5000
+        s.soTimeout = readTimeoutMs
         socket = s
         val inp = DataInputStream(BufferedInputStream(s.getInputStream()))
         val out = s.getOutputStream()

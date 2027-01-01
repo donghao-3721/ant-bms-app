@@ -406,11 +406,14 @@ function todayKey() {
 }
 
 function updateDailyStats(p) {
-  // 优先使用 ESP32-S3 开发板硬件端 24h 精准累计值 (dkc/dkd/dcy)，即使手机息屏也准确！
+  // 优先使用 ESP32-S3 开发板硬件端 24h 精准累计值 (dkc/dkd)，循环次数按 (充电+放电)/20 计算
   if (p.dkc !== undefined && p.dkd !== undefined) {
-    if (el('dChgKwh')) el('dChgKwh').textContent = `${Number(p.dkc).toFixed(1)} 度`;
-    if (el('dDsgKwh')) el('dDsgKwh').textContent = `${Number(p.dkd).toFixed(1)} 度`;
-    if (el('dTodayCyc')) el('dTodayCyc').textContent = `${Number(p.dcy || 0).toFixed(1)} 次`;
+    const chg = Number(p.dkc || 0);
+    const dsg = Number(p.dkd || 0);
+    const cyc = (chg + dsg) / 20.0;
+    if (el('dChgKwh')) el('dChgKwh').textContent = `${chg.toFixed(1)} 度`;
+    if (el('dDsgKwh')) el('dDsgKwh').textContent = `${dsg.toFixed(1)} 度`;
+    if (el('dTodayCyc')) el('dTodayCyc').textContent = `${cyc.toFixed(1)} 次`;
     return;
   }
   const key = todayKey();
