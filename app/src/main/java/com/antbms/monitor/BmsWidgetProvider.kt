@@ -4,20 +4,30 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.PowerManager
 import android.widget.RemoteViews
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 class BmsWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         val act = intent.action
-        if (act == ACTION_REFRESH || act == Intent.ACTION_BOOT_COMPLETED) {
+        if (act == ACTION_REFRESH ||
+            act == Intent.ACTION_BOOT_COMPLETED ||
+            act == Intent.ACTION_MY_PACKAGE_REPLACED
+        ) {
             scheduleNext(context)
-            fetchOnceInBackground(context.applicationContext)
+            val pending = goAsync()
+            fetchOnceInBackground(context.applicationContext, pending)
         }
     }
 
@@ -42,6 +52,7 @@ class BmsWidgetProvider : AppWidgetProvider() {
     companion object {
         private const val PREF_NAME = "ant_bms_widget"
         const val ACTION_REFRESH = "com.antbms.monitor.ACTION_REFRESH"
+        private val fetching = AtomicBoolean(false)
 
         fun getRefreshMinutes(context: Context): Int =
             context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
@@ -50,6 +61,37 @@ class BmsWidgetProvider : AppWidgetProvider() {
         fun getWidgetStyle(context: Context): String =
             context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
                 .getString("style", "classic") ?: "classic"
+
+        fun canScheduleExact(context: Context): Boolean {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                am.canScheduleExactAlarms()
+            } else true
+        }
+
+        fun getBgStatusSummary(context: Context): String {
+            val sp = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            val fmt = SimpleDateFormat("HH:mm", Locale.CHINA)
+            val okMs = sp.getLong("last_bg_ok_ms", 0L)
+            val tryMs = sp.getLong("last_bg_attempt_ms", 0L)
+            val nextMs = sp.getLong("next_bg_ms", 0L)
+            val err = sp.getString("last_bg_err", "") ?: ""
+            val parts = mutableListOf<String>()
+            if (okMs > 0L) {
+                parts.add("上次成功 ${fmt.format(Date(okMs))}")
+            } else if (tryMs > 0L) {
+                parts.add("上次尝试 ${fmt.format(Date(tryMs))}")
+            } else {
+                parts.add("尚未执行后台刷新")
+            }
+            if (err.isNotBlank() && tryMs >= okMs) {
+                parts.add("($err)")
+            }
+            if (nextMs > 0L) {
+                parts.add("下次 ${fmt.format(Date(nextMs))}")
+            }
+            return parts.joinToString(" · ")
+        }
 
         fun saveWidgetSettings(context: Context, refreshMin: Int, style: String) {
             val safeMin = refreshMin.coerceIn(1, 120)
@@ -75,43 +117,95 @@ class BmsWidgetProvider : AppWidgetProvider() {
             )
             val intervalMs = getRefreshMinutes(context).toLong() * 60L * 1000L
             val triggerAt = System.currentTimeMillis() + intervalMs
+            context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .edit().putLong("next_bg_ms", triggerAt).apply()
             try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
-                } else {
-                    am.set(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+                when {
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && am.canScheduleExactAlarms() -> {
+                        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+                    }
+                    Build.VERSION.SDK_INT in Build.VERSION_CODES.M..Build.VERSION_CODES.R -> {
+                        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+                    }
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.M -> {
+                        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+                    }
+                    else -> {
+                        am.set(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+                    }
                 }
-            } catch (_: Exception) {}
+            } catch (_: Exception) {
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+                    }
+                } catch (_: Exception) {}
+            }
         }
 
-        private fun fetchOnceInBackground(context: Context) {
+        fun fetchOnceInBackground(
+            context: Context,
+            pending: BroadcastReceiver.PendingResult? = null
+        ) {
             val cfg = BmsAlertHelper.loadMqttConfig(context)
-            if (cfg.host.isBlank()) return
+            if (cfg.host.isBlank() || cfg.clientId.isBlank()) {
+                try { pending?.finish() } catch (_: Exception) {}
+                return
+            }
+            if (!fetching.compareAndSet(false, true)) {
+                try { pending?.finish() } catch (_: Exception) {}
+                return
+            }
+            val sp = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            sp.edit().putLong("last_bg_attempt_ms", System.currentTimeMillis()).apply()
+
             Thread {
+                val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+                val wl = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "antbms:widget_refresh").apply {
+                    setReferenceCounted(false)
+                }
                 val gotOne = AtomicBoolean(false)
+                val lastStatus = AtomicReference("")
                 lateinit var client: MqttTcpClient
                 client = MqttTcpClient(
-                    onStatus = { _, _ -> },
+                    onStatus = { _, msg -> lastStatus.set(msg) },
                     onMessage = { _, payload ->
-                        if (gotOne.compareAndSet(false, true)) {
-                            BmsAlertHelper.handleTelemetry(context, payload)
-                            client.stop()
+                        if (!gotOne.get()) {
+                            val ok = BmsAlertHelper.handleTelemetry(context, payload)
+                            if (ok && gotOne.compareAndSet(false, true)) {
+                                client.stop()
+                            }
                         }
                     }
                 )
                 try {
+                    wl.acquire(18_000L)
                     client.start(cfg)
-                    // 最多等待 12 秒收取一帧数据，收到立即断开省电
+                    // 最多等待 14 秒收取一帧有效 BMS 遥测（跳过 pwhist 等非遥测包），收到立即断开省电
                     var waited = 0
-                    while (!gotOne.get() && waited < 12_000) {
-                        Thread.sleep(300)
-                        waited += 300
+                    while (!gotOne.get() && waited < 14_000) {
+                        Thread.sleep(250)
+                        waited += 250
                     }
-                } catch (_: Exception) {
+                    if (gotOne.get()) {
+                        sp.edit()
+                            .putLong("last_bg_ok_ms", System.currentTimeMillis())
+                            .putString("last_bg_err", "")
+                            .apply()
+                    } else {
+                        val st = lastStatus.get()
+                        val reason = if (st.isNotBlank()) st else "等待数据超时"
+                        sp.edit().putString("last_bg_err", reason).apply()
+                    }
+                } catch (e: Exception) {
+                    sp.edit().putString("last_bg_err", e.message ?: "后台异常").apply()
                 } finally {
-                    client.stop()
+                    try { client.stop() } catch (_: Exception) {}
+                    try { if (wl.isHeld) wl.release() } catch (_: Exception) {}
+                    fetching.set(false)
+                    try { pending?.finish() } catch (_: Exception) {}
                 }
-            }.apply { isDaemon = true; start() }
+            }.apply { isDaemon = false; start() }
         }
 
         fun saveAndRefresh(

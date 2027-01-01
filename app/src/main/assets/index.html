@@ -250,6 +250,7 @@
           <button class="ctrl-btn" style="width:100%;padding:9px" onclick="saveWidgetCfg()">保存并立即刷新卡片</button>
         </div>
         <div id="widgetTip" style="font-size:12px;color:#16a34a;text-align:center;margin-top:6px;min-height:16px"></div>
+        <div id="widgetBgStat" style="font-size:11.5px;color:#64748b;text-align:center;margin-top:4px;line-height:1.4"></div>
       </div>
     </details>
 
@@ -1008,6 +1009,13 @@ function loadWidgetCfg() {
   } catch (e) {}
   if (el('wRefreshMin')) el('wRefreshMin').value = String(w.refreshMin || 10);
   if (el('wStyleSel')) el('wStyleSel').value = w.style || 'classic';
+  if (el('widgetBgStat')) {
+    let txt = w.bgStatus || '';
+    if (w.exactAlarmOk === false) {
+      txt += (txt ? '\n' : '') + '未授予「闹钟和提醒」精确定时权限，系统可能延迟刷新';
+    }
+    el('widgetBgStat').textContent = txt;
+  }
 }
 
 function saveWidgetCfg() {
@@ -1018,6 +1026,7 @@ function saveWidgetCfg() {
   if (window.AndroidMqtt && window.AndroidMqtt.saveWidgetConfig) {
     const ok = window.AndroidMqtt.saveWidgetConfig(JSON.stringify(w));
     el('widgetTip').textContent = ok ? `已生效！每 ${w.refreshMin} 分钟后台刷新` : '保存失败';
+    if (ok) loadWidgetCfg();
   } else {
     localStorage.setItem('bms_widget_cfg', JSON.stringify(w));
     el('widgetTip').textContent = '已在预览模式保存桌面卡片设置';

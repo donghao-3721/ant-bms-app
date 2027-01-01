@@ -264,6 +264,8 @@ class MainActivity : Activity() {
             return JSONObject().apply {
                 put("refreshMin", BmsWidgetProvider.getRefreshMinutes(applicationContext))
                 put("style", BmsWidgetProvider.getWidgetStyle(applicationContext))
+                put("bgStatus", BmsWidgetProvider.getBgStatusSummary(applicationContext))
+                put("exactAlarmOk", BmsWidgetProvider.canScheduleExact(applicationContext))
             }.toString()
         }
 

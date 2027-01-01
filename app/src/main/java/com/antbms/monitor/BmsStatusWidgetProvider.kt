@@ -18,6 +18,12 @@ import android.widget.RemoteViews
 import java.util.Locale
 
 class BmsStatusWidgetProvider : AppWidgetProvider() {
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        BmsWidgetProvider.scheduleNext(context)
+        BmsWidgetProvider.fetchOnceInBackground(context.applicationContext)
+    }
+
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
@@ -27,6 +33,7 @@ class BmsStatusWidgetProvider : AppWidgetProvider() {
             updateOne(context, appWidgetManager, id)
         }
         BmsWidgetProvider.scheduleNext(context)
+        BmsWidgetProvider.fetchOnceInBackground(context.applicationContext)
     }
 
     companion object {

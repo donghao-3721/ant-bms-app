@@ -79,7 +79,9 @@ class MqttTcpClient(
         val w = worker
         worker = null
         w?.interrupt()
-        try { w?.join(300) } catch (_: Exception) {}
+        if (w != null && Thread.currentThread() !== w) {
+            try { w.join(300) } catch (_: Exception) {}
+        }
     }
 
     fun publish(topic: String, payload: String): Boolean {

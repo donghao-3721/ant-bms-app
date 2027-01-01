@@ -69,11 +69,12 @@ object BmsAlertHelper {
         }
     }
 
-    fun handleTelemetry(context: Context, payload: String) {
-        try {
+    fun handleTelemetry(context: Context, payload: String): Boolean {
+        return try {
             val o = JSONObject(payload)
+            if (o.optString("type") == "pwhist") return false
             val socVal = o.optDouble("soc", -1.0)
-            if (socVal < 0) return
+            if (socVal < 0) return false
             val socInt = Math.round(socVal).toInt()
             val v = o.optDouble("v", 0.0)
             val i = o.optDouble("i", 0.0)
@@ -107,7 +108,10 @@ object BmsAlertHelper {
             )
 
             checkBatteryAlerts(context.applicationContext, socInt, v, i)
-        } catch (_: Exception) {}
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun checkBatteryAlerts(context: Context, soc: Int, voltage: Double, current: Double) {
