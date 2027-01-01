@@ -54,6 +54,10 @@ class BleGatewayService : Service() {
     private var gatt: BluetoothGatt? = null
     private var rwChar: BluetoothGattCharacteristic? = null
     private var mqttClient: MqttTcpClient? = null
+    private var webServer: GatewayWebServer? = null
+    @Volatile private var lastPayloadJson = "{}"
+    private val logBuf = ArrayDeque<String>()
+    private val logLock = Any()
 
     private val running = AtomicBoolean(false)
     @Volatile private var bleConnected = false
@@ -126,6 +130,8 @@ class BleGatewayService : Service() {
         running.set(true)
         isServiceRunning = true
         startMqttBridge()
+        startWebServer()
+        addLog("网关服务已启动 (MAC=${cfg.bmsMac}, 上报=${cfg.pubSec}s)")
         mainHandler.removeCallbacks(pollRunnable)
         mainHandler.postDelayed(pollRunnable, 400L)
         notifyLocalStatus()
@@ -139,6 +145,8 @@ class BleGatewayService : Service() {
         mainHandler.removeCallbacks(pollRunnable)
         saveDailyStats()
         closeGatt()
+        try { webServer?.stop() } catch (_: Exception) {}
+        webServer = null
         try { mqttClient?.stop() } catch (_: Exception) {}
         mqttClient = null
         try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Exception) {}
@@ -199,6 +207,34 @@ class BleGatewayService : Service() {
         } catch (_: Exception) {}
     }
 
+    private fun addLog(msg: String) {
+        val ts = SimpleDateFormat("HH:mm:ss", Locale.CHINA).format(Date())
+        synchronized(logLock) {
+            logBuf.addLast("[$ts] $msg")
+            while (logBuf.size > 120) logBuf.removeFirst()
+        }
+        Log.i("AntBmsGw", msg)
+    }
+
+    private fun getLogsText(): String = synchronized(logLock) {
+        logBuf.joinToString("\n")
+    }
+
+    private fun startWebServer() {
+        if (webServer != null) return
+        webServer = GatewayWebServer(
+            port = 8080,
+            onGetStatus = { getStatusJson(applicationContext) },
+            onGetLatest = { lastPayloadJson },
+            onGetLogs = { getLogsText() },
+            onCtrl = { cmd ->
+                addLog("[WEB-CTRL] $cmd")
+                sendControlCommand(cmd)
+            }
+        ).also { it.start() }
+        addLog("网页后台已启动: http://<手机IP>:8080")
+    }
+
     private fun startMqttBridge() {
         val baseCfg = BmsAlertHelper.loadMqttConfig(applicationContext)
         // 网关端订阅控制主题 (bmsctrl)，往数据主题 (bms) 发布
@@ -208,6 +244,7 @@ class BleGatewayService : Service() {
             onStatus = { ok, msg ->
                 mqttConnected = ok
                 lastMqttText = msg
+                addLog("[MQTT] $msg")
                 notifyLocalStatus()
             },
             onMessage = { _, payload ->
@@ -559,7 +596,11 @@ class BleGatewayService : Service() {
             put("wn", JSONArray())
         }.toString()
 
-        // 1) 更新本机小组件与本地大屏
+        // 1) 更新本机小组件与本地大屏 + 缓存给网页后台
+        lastPayloadJson = payload
+        if (rxFrames <= 5L || rxFrames % 10L == 0L) {
+            addLog(String.format(Locale.US, "[BLE] #%d V=%.2fV I=%.1fA SOC=%d%% T=%.0f/%.0fC", rxFrames, totalV, currentA, Math.round(soc).toInt(), tMos, t1))
+        }
         BmsAlertHelper.handleTelemetry(applicationContext, payload)
         for (cb in localTelemetryListeners) {
             try { cb(payload) } catch (_: Exception) {}
