@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.PowerManager
+import android.util.Log
 import android.widget.RemoteViews
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -25,6 +26,7 @@ class BmsWidgetProvider : AppWidgetProvider() {
             act == Intent.ACTION_BOOT_COMPLETED ||
             act == Intent.ACTION_MY_PACKAGE_REPLACED
         ) {
+            Log.i("AntBmsBg", "onReceive action=$act")
             scheduleNext(context)
             val pending = goAsync()
             fetchOnceInBackground(context.applicationContext, pending)
@@ -104,12 +106,20 @@ class BmsWidgetProvider : AppWidgetProvider() {
                 .putInt("refresh_min", safeMin)
                 .putString("style", safeStyle)
                 .apply()
-            scheduleNext(context)
+            scheduleNext(context, forceJob = true)
             refreshAll(context)
             BmsStatusWidgetProvider.refreshAll(context)
         }
 
-        fun scheduleNext(context: Context) {
+        fun ensureAlarmScheduled(context: Context) {
+            val nextMs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .getLong("next_bg_ms", 0L)
+            if (nextMs <= System.currentTimeMillis() + 5_000L) {
+                scheduleNext(context, touchJob = false)
+            }
+        }
+
+        fun scheduleNext(context: Context, touchJob: Boolean = true, forceJob: Boolean = false) {
             val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
             val intent = Intent(context, BmsWidgetProvider::class.java).apply {
                 action = ACTION_REFRESH
@@ -122,7 +132,10 @@ class BmsWidgetProvider : AppWidgetProvider() {
             val triggerAt = System.currentTimeMillis() + intervalMs
             context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
                 .edit().putLong("next_bg_ms", triggerAt).apply()
-            BmsRefreshJobService.scheduleWatchdog(context)
+            if (touchJob) {
+                BmsRefreshJobService.scheduleWatchdog(context, forceReschedule = forceJob)
+            }
+            Log.i("AntBmsBg", "scheduleNext in ${intervalMs / 60000}m exact=${canScheduleExact(context)}")
             try {
                 when {
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && am.canScheduleExactAlarms() -> {
@@ -178,11 +191,15 @@ class BmsWidgetProvider : AppWidgetProvider() {
                 // goAsync() 上限约 10 秒，使用 3.5s 连接超时 + 7.5s 总等待确保绝不触发广播超时被杀
                 lateinit var client: MqttTcpClient
                 client = MqttTcpClient(
-                    onStatus = { _, msg -> lastStatus.set(msg) },
+                    onStatus = { ok, msg ->
+                        lastStatus.set(msg)
+                        Log.i("AntBmsBg", "mqtt status ok=$ok msg=$msg")
+                    },
                     onMessage = { _, payload ->
                         if (!gotOne.get()) {
                             val ok = BmsAlertHelper.handleTelemetry(context, payload)
                             if (ok && gotOne.compareAndSet(false, true)) {
+                                Log.i("AntBmsBg", "telemetry updated widgets OK")
                                 client.stop()
                             }
                         }
@@ -207,6 +224,7 @@ class BmsWidgetProvider : AppWidgetProvider() {
                     } else {
                         val st = lastStatus.get()
                         val reason = if (st.isNotBlank()) st else "等待数据超时"
+                        Log.w("AntBmsBg", "bg fetch failed: $reason")
                         sp.edit().putString("last_bg_err", reason).apply()
                     }
                 } catch (e: Exception) {

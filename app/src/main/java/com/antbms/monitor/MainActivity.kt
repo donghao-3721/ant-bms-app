@@ -71,8 +71,18 @@ class MainActivity : Activity() {
 
         BmsWidgetProvider.scheduleNext(applicationContext)
         webView.loadUrl("file:///android_asset/index.html")
-        mqttClient.start(loadConfig())
         startWeatherLoop()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        mqttClient.start(loadConfig())
+    }
+
+    override fun onStop() {
+        // 退到后台时优雅断开前台长连接，避免与桌面小组件后台定时拉取争抢巴法云同一私钥会话
+        mqttClient.stop()
+        super.onStop()
     }
 
     private val weatherHandler = Handler(Looper.getMainLooper())
