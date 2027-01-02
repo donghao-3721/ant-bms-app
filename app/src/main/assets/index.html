@@ -155,7 +155,7 @@
     </div>
 
     <div class="card" style="padding:13px 16px">
-      <div class="section-head" style="margin-bottom:10px"><div class="head-bar"></div><div class="head-title">温度信息（6 路 BMS + 网关芯片）</div></div>
+      <div class="section-head" style="margin-bottom:10px"><div class="head-bar"></div><div class="head-title">温度信息（6 路 BMS + 网关手机）</div></div>
       <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">
         <div class="temp-pill"><span>MOS 管温度</span><b id="tMos" style="color:#0b88f5">-- °C</b></div>
         <div class="temp-pill"><span>均衡温度</span><b id="tBal" style="color:#6366f1">-- °C</b></div>
@@ -163,7 +163,7 @@
         <div class="temp-pill"><span>温度探头 2</span><b id="t2" style="color:#14a39a">-- °C</b></div>
         <div class="temp-pill"><span>温度探头 3</span><b id="t3" style="color:#14a39a">-- °C</b></div>
         <div class="temp-pill"><span>温度探头 4</span><b id="t4" style="color:#14a39a">-- °C</b></div>
-        <div class="temp-pill" style="grid-column:span 2"><span>ESP32-S3 芯片温度</span><b id="tEsp" style="color:#f59e0b">-- °C</b></div>
+        <div class="temp-pill" style="grid-column:span 2"><span>网关手机电池温度</span><b id="tEsp" style="color:#f59e0b">-- °C</b></div>
       </div>
     </div>
 
@@ -806,6 +806,18 @@ function renderHistoryChart() {
     grid += `<text x="${padL - 5}" y="${Number(y) + 3}" text-anchor="end" fill="${lblColor}" font-size="9" font-weight="${isZero ? '700' : '400'}">${lbl}</text>`;
   });
 
+  const drawSeg = (p1, p2, sw) => {
+    const colOf = v => v >= 0 ? '#f59e0b' : '#16a34a';
+    if ((p1.kw > 0 && p2.kw < 0) || (p1.kw < 0 && p2.kw > 0)) {
+      const t = p1.kw / (p1.kw - p2.kw);
+      const zx = p1.x + (p2.x - p1.x) * t;
+      const zy = midY;
+      return `<line x1="${p1.x.toFixed(1)}" y1="${p1.y.toFixed(1)}" x2="${zx.toFixed(1)}" y2="${zy.toFixed(1)}" stroke="${colOf(p1.kw)}" stroke-width="${sw}" stroke-linecap="round"/>` +
+             `<line x1="${zx.toFixed(1)}" y1="${zy.toFixed(1)}" x2="${p2.x.toFixed(1)}" y2="${p2.y.toFixed(1)}" stroke="${colOf(p2.kw)}" stroke-width="${sw}" stroke-linecap="round"/>`;
+    }
+    return `<line x1="${p1.x.toFixed(1)}" y1="${p1.y.toFixed(1)}" x2="${p2.x.toFixed(1)}" y2="${p2.y.toFixed(1)}" stroke="${colOf(p1.kw !== 0 ? p1.kw : p2.kw)}" stroke-width="${sw}" stroke-linecap="round"/>`;
+  };
+
   if (chartExpanded) {
     // 展开模式：当日 08:00 ~ 24:00（96 点 × 10 分钟）
     for (let h = 8; h <= 24; h += 2) {
@@ -822,17 +834,15 @@ function renderHistoryChart() {
       const kw = Number(raw) / 100.0; // 单位 10W -> kW
       const x = padL + (idx / 95) * plotW;
       const y = yOf(kw);
-      if (prev) {
-        const col = ((prev.kw + kw) / 2) >= 0 ? '#f59e0b' : '#16a34a';
-        segs += `<line x1="${prev.x.toFixed(1)}" y1="${prev.y.toFixed(1)}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${col}" stroke-width="2.1" stroke-linecap="round"/>`;
-      }
-      prev = { x, y, kw };
+      const cur = { x, y, kw };
+      if (prev) segs += drawSeg(prev, cur, '2.1');
+      prev = cur;
     }
-    svg.innerHTML = grid + (segs || `<text x="${(padL + W - padR) / 2}" y="${midY + 4}" text-anchor="middle" fill="#94a3b8" font-size="11">等待开发板历史记录...</text>`);
+    svg.innerHTML = grid + (segs || `<text x="${(padL + W - padR) / 2}" y="${midY + 4}" text-anchor="middle" fill="#94a3b8" font-size="11">等待网关历史记录...</text>`);
     return;
   }
 
-  // 默认模式：近 60 分钟（每格 10 分钟），优先使用开发板 hwH60
+  // 默认模式：近 60 分钟（每格 10 分钟），优先使用网关 hwH60
   for (let m = 0; m <= 60; m += 10) {
     const x = (padL + (m / 60) * plotW).toFixed(1);
     const isEdge = (m === 0 || m === 60);
@@ -849,11 +859,9 @@ function renderHistoryChart() {
       const kw = Number(raw) / 100.0;
       const x = padL + (idx / (hwH60.length - 1)) * plotW;
       const y = yOf(kw);
-      if (prev) {
-        const col = ((prev.kw + kw) / 2) >= 0 ? '#f59e0b' : '#16a34a';
-        segs += `<line x1="${prev.x.toFixed(1)}" y1="${prev.y.toFixed(1)}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="${col}" stroke-width="2.2" stroke-linecap="round"/>`;
-      }
-      prev = { x, y, kw };
+      const cur = { x, y, kw };
+      if (prev) segs += drawSeg(prev, cur, '2.2');
+      prev = cur;
     }
     svg.innerHTML = grid + segs;
     return;
@@ -863,17 +871,15 @@ function renderHistoryChart() {
   const now = Date.now();
   const pts = historyPts.filter(p => p.ts >= now - windowMs);
   if (pts.length < 2) {
-    svg.innerHTML = grid + `<text x="${(padL + W - padR) / 2}" y="${midY + 4}" text-anchor="middle" fill="#94a3b8" font-size="11">等待开发板数据...</text>`;
+    svg.innerHTML = grid + `<text x="${(padL + W - padR) / 2}" y="${midY + 4}" text-anchor="middle" fill="#94a3b8" font-size="11">等待网关数据...</text>`;
     return;
   }
   const xOfTs = ts => padL + ((ts - (now - windowMs)) / windowMs) * plotW;
   let segs = '';
   for (let i = 1; i < pts.length; i++) {
-    const x1 = xOfTs(pts[i - 1].ts).toFixed(1), y1 = yOf(pts[i - 1].kw).toFixed(1);
-    const x2 = xOfTs(pts[i].ts).toFixed(1), y2 = yOf(pts[i].kw).toFixed(1);
-    const avg = (pts[i - 1].kw + pts[i].kw) / 2;
-    const col = avg >= 0 ? '#f59e0b' : '#16a34a';
-    segs += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="2.2" stroke-linecap="round"/>`;
+    const p1 = { x: xOfTs(pts[i - 1].ts), y: yOf(pts[i - 1].kw), kw: pts[i - 1].kw };
+    const p2 = { x: xOfTs(pts[i].ts), y: yOf(pts[i].kw), kw: pts[i].kw };
+    segs += drawSeg(p1, p2, '2.2');
   }
   svg.innerHTML = grid + segs;
 }
